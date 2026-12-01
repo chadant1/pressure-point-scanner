@@ -2,14 +2,23 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field, asdict, fields
+import sys
+from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 
 APP_NAME = "Pressure Point Scanner"
+APP_VERSION = "1.1.0"
 APP_DIR = Path.home() / ".pressure_point_scanner"
 CACHE_DIR = APP_DIR / "cache"
 SETTINGS_FILE = APP_DIR / "settings.json"
 WATCHLIST_FILE = APP_DIR / "watchlist.txt"
+LOG_FILE = APP_DIR / "app.log"
+
+
+def resource_path(rel: str) -> Path:
+    """Path to a bundled file, both from source and inside the PyInstaller build."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+    return base / rel
 
 
 @dataclass
@@ -55,7 +64,6 @@ class ScanSettings:
     risk_per_trade_pct: float = 1.0
 
     # ---- Footprint (institutional) -----------------------------------------
-    sec_user_agent: str = "PressurePointScanner your-email@example.com"
     insider_lookback_days: int = 90
     options_min_volume: int = 500
     options_vol_oi_ratio: float = 2.0
@@ -124,7 +132,6 @@ SETTING_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("risk_per_trade_pct", "Risk per trade (% of account)"),
     ]),
     ("Institutional footprint", [
-        ("sec_user_agent", "SEC EDGAR User-Agent (name + email)"),
         ("insider_lookback_days", "Insider buying lookback (days)"),
         ("options_min_volume", "Unusual option: min contracts"),
         ("options_vol_oi_ratio", "Unusual option: volume / open interest"),

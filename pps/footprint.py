@@ -21,6 +21,7 @@ import pandas as pd
 import requests
 
 from .config import CACHE_DIR, ScanSettings
+from .identity import sec_user_agent
 
 
 # ---------------------------------------------------------------------------
@@ -230,7 +231,8 @@ def deep_check(tickers: list[str], prices: dict[str, pd.DataFrame], s: ScanSetti
         for t in tickers:
             results[t]["errors"].append(f"FINRA: {ex}")
     step += 1
-    sec = SecClient(s.sec_user_agent)
+    ua = sec_user_agent()
+    sec = SecClient(ua) if ua else None
     opt = options_provider or YahooOptionsProvider()
 
     for t in tickers:
@@ -240,6 +242,8 @@ def deep_check(tickers: list[str], prices: dict[str, pd.DataFrame], s: ScanSetti
         if progress:
             progress(step, total, f"{t}: SEC Form 4 insider filings…")
         try:
+            if sec is None:
+                raise RuntimeError("add your name and email (Settings → SEC identity) to check insider buying")
             buys = sec.insider_buys(t, s.insider_lookback_days)
             fp["insider_buys"] = len(buys)
             fp["insider_buy_value"] = float(sum(b["value"] for b in buys))
