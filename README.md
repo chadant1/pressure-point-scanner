@@ -9,32 +9,29 @@ A desktop app for Windows, macOS and Linux. It scans US stocks for **pressure po
 
 ---
 
-## Quick start
+## Install (Windows)
 
-1. Install **Python 3.10 or newer** from [python.org](https://www.python.org/downloads/). On Windows, tick *"Add Python to PATH"* during setup.
-2. Unzip this folder anywhere.
-3. Launch the app:
-   * **Windows:** double-click `run_windows.bat`
-   * **macOS:** open Terminal in this folder and run `bash run_mac.command`. To make it double-clickable, run `chmod +x run_mac.command` once, then right-click it and choose **Open** the first time.
-   * **Linux:** `bash run_mac_linux.sh`
+1. Open the **[latest release](../../releases/latest)**.
+2. Download **`PressurePointScanner-Setup.exe`** and run it. It installs to your user folder, so no admin rights are needed. It adds a Start-menu shortcut (a desktop shortcut is optional) and a second shortcut that opens the app with demo data.
+   Prefer no installer? Download **`PressurePointScanner-Portable.zip`**, unzip it anywhere, and double-click `PressurePointScanner.exe`.
+3. The app isn't code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info → Run anyway**.
+4. The first time the app opens, it asks **who is using it**. Enter your own name and email: the SEC requires them for the insider-buying (Form 4) check. They are sent only to sec.gov and saved only on this computer, so a copy you pass to someone else never carries your details. You can choose **Skip for now** and add them later under **Settings → SEC identity**.
 
-   The first launch creates a private Python environment and installs the dependencies, which takes 1–2 minutes. Later launches start right away.
-4. Open **Settings**, enter your name and email in **SEC EDGAR User-Agent**, and click **Save**. The SEC requires this for Form 4 lookups.
+No Python is needed. Every push to `main` rebuilds the app on GitHub Actions and replaces the *latest* release.
 
-To try the interface with synthetic data and no internet connection, run it in demo mode:
+To update, download and run the newest `PressurePointScanner-Setup.exe`. It installs over the old version, and your settings and watchlist are kept.
 
-```
-python app.py --demo
-```
+### Build it yourself (optional)
+On Windows with Python 3.10+ installed, double-click **`Build_EXE.bat`**. It produces `dist\PressurePointScanner\PressurePointScanner.exe`, and the installer too if [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed.
 
-### Optional: build a standalone app
+### Run from source (macOS / Linux / developers)
 
 ```
-pip install pyinstaller
-python build_app.py
+pip install -r requirements.txt
+python app.py          # add --demo to explore with synthetic data offline
 ```
 
-The build lands in `dist/PressurePointScanner/` (a `.app` on macOS). Build on the operating system you plan to run it on.
+On Windows, `run_windows.bat` does the same thing in a private Python environment. On macOS or Linux, use `bash run_mac.command` or `bash run_mac_linux.sh`.
 
 ---
 
@@ -78,7 +75,7 @@ Click **Refresh Sector Leadership** to load:
 * A top-15 ranking chart, and relative-strength lines vs SPY. Ctrl/⌘-click rows to compare them.
 
 ### Settings
-Every threshold in the model can be changed here, and you can edit your watchlist (one ticker per line, with an optional `, Sector`). Settings and the cache are stored in `~/.pressure_point_scanner/`.
+Every threshold in the model can be changed here. You can also change your SEC identity and edit your watchlist (one ticker per line, with an optional `, Sector`). Settings, the cache and a log file (`app.log`) are stored in `%USERPROFILE%\.pressure_point_scanner\` (`~/.pressure_point_scanner/` on macOS/Linux).
 
 ---
 
@@ -106,7 +103,7 @@ Every threshold in the model can be changed here, and you can edit your watchlis
 |---|---|---|
 | Daily OHLCV, option chains | Yahoo Finance via `yfinance` | Free; can be rate-limited on very large scans |
 | Index constituents and GICS sectors | Wikipedia lists | Cached for 7 days; a built-in list is used if Wikipedia can't be reached |
-| Form 4 insider transactions | SEC EDGAR | Needs a User-Agent with your email; requests are throttled under 10/s |
+| Form 4 insider transactions | SEC EDGAR | Uses the name and email you enter on first launch; requests are throttled under 10/s |
 | Off-exchange short volume | FINRA Reg SHO daily files | Posted by 6 pm ET each trading day |
 
 ## Extending
@@ -125,7 +122,12 @@ The tests check the detector against synthetic coils, breakouts, widening bases 
 ## Project layout
 
 ```
-app.py                 entry point (--demo for offline synthetic data)
+app.py                 entry point (--demo offline data, --selftest build check)
+build_app.py           PyInstaller build (used by Build_EXE.bat and CI)
+installer/             Inno Setup script for PressurePointScanner-Setup.exe
+.github/workflows/     Windows build + "latest" release on every push
+assets/                app icon (tools/make_icon.py regenerates it)
+pps/identity.py        SEC name/email (first-launch prompt)
 pps/pattern.py         pressure-point detector
 pps/scoring.py         P.S.I. gauge
 pps/scanner.py         RS ranking + scan orchestration
