@@ -1,0 +1,139 @@
+"""User-tunable settings, persisted to ~/.pressure_point_scanner/settings.json."""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field, asdict, fields
+from pathlib import Path
+
+APP_NAME = "Pressure Point Scanner"
+APP_DIR = Path.home() / ".pressure_point_scanner"
+CACHE_DIR = APP_DIR / "cache"
+SETTINGS_FILE = APP_DIR / "settings.json"
+WATCHLIST_FILE = APP_DIR / "watchlist.txt"
+
+
+@dataclass
+class ScanSettings:
+    # ---- Universe / liquidity filters -------------------------------------
+    min_price: float = 10.0
+    min_avg_dollar_volume_m: float = 20.0  # 50-day avg $ volume, millions
+    history_days: int = 400  # calendar days of daily history to download
+
+    # ---- 1. Initial impulse -------------------------------------------------
+    min_impulse_pct: float = 20.0  # low-to-high advance into the base
+    impulse_max_days: int = 60  # advance must happen within this many bars
+    impulse_volume_mult: float = 1.2  # avg vol during advance vs prior 50-day avg
+
+    # ---- 2. Ceiling / base --------------------------------------------------
+    min_base_days: int = 10
+    max_base_days: int = 90
+    ceiling_zone_pct: float = 4.0  # highs within this % of the max define the ceiling
+    min_ceiling_touches: int = 2  # number of separate tests of the ceiling
+
+    # ---- 3. Shallowing pullbacks -------------------------------------------
+    swing_pct: float = 3.0  # zig-zag reversal threshold that defines a swing
+    min_contractions: int = 2
+    max_first_pullback_pct: float = 40.0
+    max_final_pullback_pct: float = 10.0
+    contraction_slack: float = 1.15  # each pullback may be at most 115% of prior
+    tight_range_days: int = 5  # bars used to measure the final coil
+
+    # ---- 4. Volume & trend confirmation ------------------------------------
+    dryup_ratio_max: float = 0.85  # final-coil volume / 50-day avg volume
+    ema_period: int = 21
+    weekly_break_vol_mult: float = 1.5  # weekly drop on vol > this x 10wk avg ...
+    weekly_break_drop_pct: float = 5.0  # ... and down this much, closing < 21 EMA = invalid
+    breakout_volume_mult: float = 1.5  # breakout day vol vs 50-day avg
+
+    # ---- 5. Execution -------------------------------------------------------
+    max_dist_to_pivot_pct: float = 8.0  # how far below the ceiling to still list
+    buy_buffer_pct: float = 0.2  # trigger this % above the ceiling
+    stop_buffer_pct: float = 0.3  # stop this % below final pullback low
+    max_risk_pct: float = 10.0
+    max_extended_pct: float = 5.0  # beyond this above the trigger = "Extended"
+    account_size: float = 100_000.0
+    risk_per_trade_pct: float = 1.0
+
+    # ---- Footprint (institutional) -----------------------------------------
+    sec_user_agent: str = "PressurePointScanner your-email@example.com"
+    insider_lookback_days: int = 90
+    options_min_volume: int = 500
+    options_vol_oi_ratio: float = 2.0
+    options_max_dte: int = 60
+    darkpool_days: int = 20
+    footprint_top_n: int = 40  # deep-check only the top N setups
+
+    # ---- Sectors ------------------------------------------------------------
+    include_industry_groups: bool = True
+    benchmark: str = "SPY"
+
+    @classmethod
+    def load(cls) -> "ScanSettings":
+        try:
+            data = json.loads(SETTINGS_FILE.read_text())
+            known = {f.name for f in fields(cls)}
+            return cls(**{k: v for k, v in data.items() if k in known})
+        except Exception:
+            return cls()
+
+    def save(self) -> None:
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        SETTINGS_FILE.write_text(json.dumps(asdict(self), indent=2))
+
+
+# Human-readable labels + grouping for the Settings tab.
+SETTING_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
+    ("Universe & liquidity", [
+        ("min_price", "Minimum price ($)"),
+        ("min_avg_dollar_volume_m", "Min 50-day avg $ volume (millions)"),
+        ("history_days", "History to download (calendar days)"),
+    ]),
+    ("Initial impulse", [
+        ("min_impulse_pct", "Minimum prior advance (%)"),
+        ("impulse_max_days", "Advance must occur within (bars)"),
+        ("impulse_volume_mult", "Advance volume vs 50-day avg (x)"),
+    ]),
+    ("Ceiling / base", [
+        ("min_base_days", "Minimum base length (bars)"),
+        ("max_base_days", "Maximum base length (bars)"),
+        ("ceiling_zone_pct", "Ceiling zone width (%)"),
+        ("min_ceiling_touches", "Minimum ceiling tests"),
+    ]),
+    ("Shallowing pullbacks", [
+        ("swing_pct", "Swing reversal threshold (%)"),
+        ("min_contractions", "Minimum contractions"),
+        ("max_first_pullback_pct", "Max first pullback (%)"),
+        ("max_final_pullback_pct", "Max final pullback (%)"),
+        ("contraction_slack", "Allowed growth between pullbacks (x)"),
+        ("tight_range_days", "Final coil window (bars)"),
+    ]),
+    ("Volume & trend", [
+        ("dryup_ratio_max", "Max coil volume / 50-day avg"),
+        ("ema_period", "Trend EMA period"),
+        ("weekly_break_vol_mult", "Invalidating weekly volume (x 10wk avg)"),
+        ("weekly_break_drop_pct", "Invalidating weekly drop (%)"),
+        ("breakout_volume_mult", "Breakout volume (x 50-day avg)"),
+    ]),
+    ("Execution & risk", [
+        ("max_dist_to_pivot_pct", "List if within (%) of ceiling"),
+        ("buy_buffer_pct", "Buy trigger above ceiling (%)"),
+        ("stop_buffer_pct", "Stop below final low (%)"),
+        ("max_risk_pct", "Maximum stop distance (%)"),
+        ("max_extended_pct", "Extended beyond trigger (%)"),
+        ("account_size", "Account size ($)"),
+        ("risk_per_trade_pct", "Risk per trade (% of account)"),
+    ]),
+    ("Institutional footprint", [
+        ("sec_user_agent", "SEC EDGAR User-Agent (name + email)"),
+        ("insider_lookback_days", "Insider buying lookback (days)"),
+        ("options_min_volume", "Unusual option: min contracts"),
+        ("options_vol_oi_ratio", "Unusual option: volume / open interest"),
+        ("options_max_dte", "Unusual option: max days to expiry"),
+        ("darkpool_days", "Off-exchange lookback (trading days)"),
+        ("footprint_top_n", "Deep-check top N setups"),
+    ]),
+    ("Sectors", [
+        ("include_industry_groups", "Include industry-group ETFs"),
+        ("benchmark", "Benchmark ETF"),
+    ]),
+]

@@ -1,0 +1,74 @@
+"""Small, dependency-free technical helpers (numpy / pandas)."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+
+def ema(values: np.ndarray, period: int) -> np.ndarray:
+    return pd.Series(values).ewm(span=period, adjust=False).mean().to_numpy()
+
+
+def sma(values: np.ndarray, period: int) -> np.ndarray:
+    return pd.Series(values).rolling(period, min_periods=1).mean().to_numpy()
+
+
+def zigzag(high: np.ndarray, low: np.ndarray, pct: float) -> list[tuple[int, float, str]]:
+    """Percent-reversal zig-zag on highs/lows.
+
+    Returns alternating pivots ``(index, price, 'H'|'L')``. The final pivot is
+    the still-forming extreme (not yet confirmed by a reversal).
+    """
+    n = len(high)
+    if n == 0:
+        return []
+    th = pct / 100.0
+    pivots: list[tuple[int, float, str]] = []
+    trend = 0
+    hi, hi_i, lo, lo_i = high[0], 0, low[0], 0
+    for i in range(1, n):
+        if trend == 0:
+            if high[i] > hi:
+                hi, hi_i = high[i], i
+            if low[i] < lo:
+                lo, lo_i = low[i], i
+            if hi >= lo * (1 + th):
+                if lo_i < hi_i:
+                    pivots.append((lo_i, lo, "L"))
+                    trend = 1
+                else:
+                    pivots.append((hi_i, hi, "H"))
+                    trend = -1
+                    lo, lo_i = low[i], i
+        elif trend == 1:  # tracking a rising leg -> looking for the high
+            if high[i] >= hi:
+                hi, hi_i = high[i], i
+            elif low[i] <= hi * (1 - th):
+                pivots.append((hi_i, hi, "H"))
+                trend = -1
+                lo, lo_i = low[i], i
+        else:  # tracking a falling leg -> looking for the low
+            if low[i] <= lo:
+                lo, lo_i = low[i], i
+            elif high[i] >= lo * (1 + th):
+                pivots.append((lo_i, lo, "L"))
+                trend = 1
+                hi, hi_i = high[i], i
+    if trend == 1:
+        pivots.append((hi_i, hi, "H"))
+    elif trend == -1:
+        pivots.append((lo_i, lo, "L"))
+    return pivots
+
+
+def weighted_rs_return(close: np.ndarray) -> float:
+    """IBD-style weighted 12-month performance (40% last quarter)."""
+    n = len(close)
+    if n < 64:
+        return float("nan")
+
+    def ret(k):
+        k = min(k, n - 1)
+        return close[-1] / close[-1 - k] - 1
+
+    return 0.4 * ret(63) + 0.2 * ret(126) + 0.2 * ret(189) + 0.2 * ret(252)
