@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+from dataclasses import fields
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QCheckBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+                               QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+
+from ..config import APP_DIR, SETTING_GROUPS, WATCHLIST_FILE, ScanSettings
+from .state import AppState
+
+
+class SettingsTab(QWidget):
+    def __init__(self, state: AppState, parent=None):
+        super().__init__(parent)
+        self.state = state
+        self.editors = {}
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(12, 10, 12, 10)
+
+        top = QHBoxLayout()
+        h = QLabel("Scanner parameters")
+        h.setObjectName("h1")
+        top.addWidget(h)
+        top.addStretch(1)
+        self.msg = QLabel("")
+        self.msg.setObjectName("muted")
+        top.addWidget(self.msg)
+        b = QPushButton("Restore defaults")
+        b.clicked.connect(self.restore)
+        top.addWidget(b)
+        b = QPushButton("Save settings")
+        b.setObjectName("primary")
+        b.clicked.connect(self.save)
+        top.addWidget(b)
+        outer.addLayout(top)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        body = QWidget()
+        grid = QGridLayout(body)
+        grid.setHorizontalSpacing(14)
+        types = {f.name: f.type for f in fields(ScanSettings)}
+        for gi, (title, items) in enumerate(SETTING_GROUPS):
+            box = QGroupBox(title.replace("&", "&&"))
+            form = QFormLayout(box)
+            form.setLabelAlignment(Qt.AlignLeft)
+            for key, label in items:
+                t = types[key]
+                if t in ("bool", bool):
+                    ed = QCheckBox()
+                elif t in ("int", int):
+                    ed = QSpinBox()
+                    ed.setRange(0, 10_000_000)
+                elif t in ("float", float):
+                    ed = QDoubleSpinBox()
+                    ed.setRange(0, 1e9)
+                    ed.setDecimals(2)
+                    ed.setSingleStep(0.5)
+                else:
+                    ed = QLineEdit()
+                    ed.setMinimumWidth(260)
+                self.editors[key] = ed
+                form.addRow(label, ed)
+            grid.addWidget(box, gi // 2, gi % 2)
+
+        wl = QGroupBox("My Watchlist  (one ticker per line; optional ', Sector')")
+        v = QVBoxLayout(wl)
+        self.watch = QPlainTextEdit()
+        self.watch.setPlaceholderText("NVDA\nCELH, Consumer Staples\n# comments are ignored")
+        self.watch.setMinimumHeight(160)
+        v.addWidget(self.watch)
+        note = QLabel(f"Settings and cache are stored in {APP_DIR}")
+        note.setObjectName("muted")
+        v.addWidget(note)
+        r = (len(SETTING_GROUPS) + 1) // 2
+        grid.addWidget(wl, r, 0, 1, 2)
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
+        self.load(state.settings)
+        if WATCHLIST_FILE.exists():
+            self.watch.setPlainText(WATCHLIST_FILE.read_text())
+
+    def load(self, s: ScanSettings):
+        for k, ed in self.editors.items():
+            v = getattr(s, k)
+            if isinstance(ed, QCheckBox):
+                ed.setChecked(bool(v))
+            elif isinstance(ed, (QSpinBox, QDoubleSpinBox)):
+                ed.setValue(v)
+            else:
+                ed.setText(str(v))
+
+    def save(self):
+        s = self.state.settings
+        for k, ed in self.editors.items():
+            if isinstance(ed, QCheckBox):
+                setattr(s, k, ed.isChecked())
+            elif isinstance(ed, (QSpinBox, QDoubleSpinBox)):
+                setattr(s, k, type(getattr(s, k))(ed.value()))
+            else:
+                setattr(s, k, ed.text().strip())
+        s.save()
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        WATCHLIST_FILE.write_text(self.watch.toPlainText())
+        self.msg.setText("Saved. Re-run the scan to apply.")
+
+    def restore(self):
+        self.load(ScanSettings())
+        self.msg.setText("Defaults loaded — click Save to keep them.")

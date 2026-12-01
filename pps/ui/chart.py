@@ -1,0 +1,238 @@
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pyqtgraph as pg
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPicture
+from PySide6.QtWidgets import QGraphicsRectItem, QVBoxLayout, QWidget
+
+from ..indicators import ema, sma
+from ..pattern import Setup
+from . import theme
+
+pg.setConfigOptions(antialias=True, background=theme.PANEL, foreground=theme.MUTED)
+
+
+class DateAxis(pg.AxisItem):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.dates: pd.DatetimeIndex | None = None
+
+    def tickStrings(self, values, scale, spacing):
+        out = []
+        for v in values:
+            i = int(round(v))
+            if self.dates is not None and 0 <= i < len(self.dates):
+                out.append(self.dates[i].strftime("%b %d"))
+            else:
+                out.append("")
+        return out
+
+
+class VolAxis(pg.AxisItem):
+    def tickStrings(self, values, scale, spacing):
+        return [f"{v / 1e6:.1f}M" if v >= 1e6 else (f"{v / 1e3:.0f}K" if v >= 1e3 else f"{v:.0f}") for v in values]
+
+
+class Candles(pg.GraphicsObject):
+    def __init__(self, x, o, h, l, c):
+        super().__init__()
+        self.pic = QPicture()
+        p = QPainter(self.pic)
+        w = 0.36
+        up, dn = QColor(theme.GREEN), QColor(theme.RED)
+        for xi, oi, hi, li, ci in zip(x, o, h, l, c):
+            col = up if ci >= oi else dn
+            pen = QPen(col)
+            pen.setWidthF(0)
+            p.setPen(pen)
+            p.drawLine(QPointF(xi, li), QPointF(xi, hi))
+            p.setBrush(QBrush(col))
+            top, bot = max(oi, ci), min(oi, ci)
+            if top - bot < 1e-9:
+                p.drawLine(QPointF(xi - w, ci), QPointF(xi + w, ci))
+            else:
+                p.drawRect(QRectF(xi - w, bot, 2 * w, top - bot))
+        p.end()
+        self._rect = QRectF(self.pic.boundingRect())
+
+    def paint(self, p, *a):
+        p.drawPicture(0, 0, self.pic)
+
+    def boundingRect(self):
+        return self._rect
+
+
+def _hline(plot, x0, x1, y, color, style=Qt.SolidLine, width=1.5):
+    pen = pg.mkPen(color, width=width, style=style)
+    plot.addItem(pg.PlotDataItem([x0, x1], [y, y], pen=pen))
+
+
+def _label(plot, x, y, text, color, anchor=(0, 0.5), bold=False):
+    t = pg.TextItem(html=f"<span style='color:{color};font-size:11px;{'font-weight:700;' if bold else ''}'>{text}</span>",
+                    anchor=anchor)
+    t.setPos(x, y)
+    plot.addItem(t)
+    return t
+
+
+class StockChart(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.glw = pg.GraphicsLayoutWidget()
+        lay.addWidget(self.glw)
+        self.ax_p = DateAxis(orientation="bottom")
+        self.ax_v = DateAxis(orientation="bottom")
+        self.price = self.glw.addPlot(row=0, col=0, axisItems={"bottom": self.ax_p})
+        self.vol = self.glw.addPlot(row=1, col=0, axisItems={"bottom": self.ax_v, "left": VolAxis("left")})
+        self.glw.ci.layout.setRowStretchFactor(0, 4)
+        self.glw.ci.layout.setRowStretchFactor(1, 1)
+        self.vol.setXLink(self.price)
+        for pl in (self.price, self.vol):
+            pl.showGrid(x=False, y=True, alpha=0.12)
+            pl.getAxis("left").setWidth(56)
+            pl.setMenuEnabled(False)
+        self.price.getAxis("bottom").setStyle(showValues=False)
+        self.price.hideButtons()
+        self.vol.hideButtons()
+        self.vol.setMouseEnabled(y=False)
+        self.df: pd.DataFrame | None = None
+        self.title = pg.TextItem(anchor=(0, 0))
+        self.hover = pg.TextItem(anchor=(0, 0))
+        self.price.scene().sigMouseMoved.connect(self._mouse)
+        self.vline = pg.InfiniteLine(angle=90, pen=pg.mkPen(theme.BORDER, width=1))
+        self.show_message("Run a scan, then select a row to see its chart")
+
+    # ------------------------------------------------------------------
+    def show_message(self, msg: str):
+        self.price.clear()
+        self.vol.clear()
+        t = pg.TextItem(html=f"<span style='color:{theme.MUTED};font-size:14px'>{msg}</span>", anchor=(0.5, 0.5))
+        t.setPos(0.5, 0.5)
+        self.price.addItem(t)
+        self.price.setXRange(0, 1)
+        self.price.setYRange(0, 1)
+
+    def _mouse(self, pos):
+        if self.df is None or not self.price.sceneBoundingRect().contains(pos):
+            return
+        x = int(round(self.price.vb.mapSceneToView(pos).x()))
+        if 0 <= x < len(self.df):
+            r = self.df.iloc[x]
+            self.vline.setPos(x)
+            chg = (r.Close / self.df["Close"].iloc[x - 1] - 1) * 100 if x > 0 else 0
+            col = theme.GREEN if chg >= 0 else theme.RED
+            self.hover.setHtml(
+                f"<span style='color:{theme.MUTED};font-size:11px'>{self.df.index[x]:%a %b %d, %Y} &nbsp; "
+                f"O <b style='color:{theme.TEXT}'>{r.Open:.2f}</b> H <b style='color:{theme.TEXT}'>{r.High:.2f}</b> "
+                f"L <b style='color:{theme.TEXT}'>{r.Low:.2f}</b> C <b style='color:{theme.TEXT}'>{r.Close:.2f}</b> "
+                f"<b style='color:{col}'>{chg:+.2f}%</b> &nbsp; Vol <b style='color:{theme.TEXT}'>{r.Volume / 1e6:.2f}M</b></span>")
+            vr = self.price.vb.viewRange()
+            self.hover.setPos(vr[0][0], vr[1][1] - (vr[1][1] - vr[1][0]) * 0.07)
+
+    # ------------------------------------------------------------------
+    def plot(self, ticker: str, df: pd.DataFrame, st: Setup | None, ema_period: int = 21, bars: int = 130):
+        df = df.dropna(subset=["Open", "High", "Low", "Close"])
+        self.df = df
+        self.price.clear()
+        self.vol.clear()
+        n = len(df)
+        if n == 0:
+            self.show_message("No data")
+            return
+        x = np.arange(n)
+        o, h, l, c, v = (df[k].to_numpy(float) for k in ("Open", "High", "Low", "Close", "Volume"))
+        self.ax_p.dates = self.ax_v.dates = df.index
+
+        s0 = max(0, n - bars)
+        if st is not None:
+            s0 = max(0, min(s0, st.impulse_start_idx - 10))
+        right = n + max(16, (n - s0) // 5)
+
+        # base shading
+        if st is not None:
+            b0, b1 = st.base_start_idx, n - 1
+            base_lo = float(l[b0:].min())
+            rect = QGraphicsRectItem(QRectF(b0 - 0.5, base_lo, b1 - b0 + 1, st.ceiling - base_lo))
+            col = QColor(theme.ACCENT)
+            col.setAlpha(18)
+            rect.setBrush(QBrush(col))
+            rect.setPen(QPen(Qt.NoPen))
+            self.price.addItem(rect)
+
+        self.price.addItem(Candles(x[s0:], o[s0:], h[s0:], l[s0:], c[s0:]))
+        e = ema(c, ema_period)
+        m50 = sma(c, 50)
+        self.price.plot(x[s0:], e[s0:], pen=pg.mkPen(theme.AMBER, width=1.6), name=f"{ema_period} EMA")
+        self.price.plot(x[s0:], m50[s0:], pen=pg.mkPen(theme.PURPLE, width=1.3), name="50 SMA")
+
+        ylo, yhi = float(l[s0:].min()), float(h[s0:].max())
+        if st is not None:
+            ylo, yhi = min(ylo, st.stop), max(yhi, st.buy_trigger)
+            if st.stage in ("Breakout", "Extended"):
+                yhi = max(yhi, st.targets[1])
+            self._overlay(st, n, right, h, l)
+
+        pad = (yhi - ylo) * 0.08
+        self.price.setXRange(s0 - 1, right, padding=0)
+        self.price.setYRange(ylo - pad, yhi + pad * 1.6, padding=0)
+
+        # volume
+        up = c >= o
+        cols = [QColor(theme.GREEN) if u else QColor(theme.RED) for u in up[s0:]]
+        for cc in cols:
+            cc.setAlpha(150)
+        bars_item = pg.BarGraphItem(x=x[s0:], height=v[s0:], width=0.7, brushes=cols, pens=[pg.mkPen(None)] * len(cols))
+        self.vol.addItem(bars_item)
+        self.vol.plot(x[s0:], sma(v, 50)[s0:], pen=pg.mkPen(theme.ACCENT, width=1.2))
+        if st is not None:
+            fin = st.contractions[-1]
+            col = QColor(theme.ACCENT)
+            col.setAlpha(28)
+            r = QGraphicsRectItem(QRectF(fin.hi_idx - 0.5, 0, n - fin.hi_idx, float(v[s0:].max()) * 1.1))
+            r.setBrush(QBrush(col))
+            r.setPen(QPen(Qt.NoPen))
+            self.vol.addItem(r)
+        self.vol.setYRange(0, float(v[s0:].max()) * 1.1, padding=0)
+
+        stage = f" · <span style='color:{theme.STAGE_COLORS.get(st.stage, theme.TEXT)}'>{st.stage}</span>" if st else ""
+        self.title.setHtml(f"<span style='color:{theme.TEXT};font-size:15px;font-weight:800'>{ticker}</span>"
+                           f"<span style='font-size:13px;font-weight:700'>{stage}</span>")
+        vr = self.price.vb.viewRange()
+        self.title.setPos(vr[0][0], vr[1][1])
+        self.price.addItem(self.title)
+        self.price.addItem(self.hover)
+        self.price.addItem(self.vline)
+        self.hover.setHtml("")
+
+    def _overlay(self, st: Setup, n: int, right: int, h, l):
+        # impulse
+        i0, p0 = st.impulse_start_idx, st.base_start_idx
+        self.price.plot([i0, p0], [l[i0], h[i0:p0 + 1].max()], pen=pg.mkPen(theme.GREEN, width=1.2, style=Qt.DotLine))
+        _label(self.price, (i0 + p0) / 2, (l[i0] + h[i0:p0 + 1].max()) / 2, f"+{st.impulse_pct:.0f}% impulse",
+               theme.GREEN, anchor=(1.05, 0.5))
+        # ceiling / trigger / stop / targets
+        _hline(self.price, p0, right, st.ceiling, theme.TEXT, Qt.SolidLine, 1.2)
+        _hline(self.price, n - 8, right, st.buy_trigger, theme.GREEN, Qt.DashLine, 1.8)
+        _hline(self.price, n - 8, right, st.stop, theme.RED, Qt.DashLine, 1.8)
+        _label(self.price, right, st.buy_trigger, f"BUY {st.buy_trigger:.2f}", theme.GREEN, anchor=(1, 1.1), bold=True)
+        _label(self.price, right, st.stop, f"STOP {st.stop:.2f}  (-{st.risk_pct:.1f}%)", theme.RED, anchor=(1, -0.1), bold=True)
+        _label(self.price, p0, st.ceiling, "ceiling / supply", theme.MUTED, anchor=(0, 1.1))
+        if st.stage in ("Breakout", "Extended"):
+            for k, t in zip((2, 3), st.targets[:2]):
+                _hline(self.price, n - 4, right, t, theme.ACCENT, Qt.DotLine, 1.2)
+                _label(self.price, right, t, f"{k}R {t:.2f}", theme.ACCENT, anchor=(1, 1.1))
+        # contractions
+        for i, cn in enumerate(st.contractions):
+            col = theme.AMBER if i < len(st.contractions) - 1 else theme.GREEN
+            self.price.plot([cn.hi_idx, cn.lo_idx], [cn.high, cn.low], pen=pg.mkPen(col, width=2))
+            self.price.plot([cn.lo_idx], [cn.low], pen=None, symbol="o", symbolSize=7,
+                            symbolBrush=col, symbolPen=None)
+            _label(self.price, cn.lo_idx, cn.low, f"-{cn.depth_pct:.1f}%", col, anchor=(0.5, -0.25), bold=True)
+        if st.breakout_idx is not None:
+            j = st.breakout_idx
+            self.price.plot([j], [l[j] * 0.985], pen=None, symbol="t1", symbolSize=14,
+                            symbolBrush=theme.ACCENT, symbolPen=None)
