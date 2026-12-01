@@ -64,6 +64,17 @@ class SettingsTab(QWidget):
                 form.addRow(label, ed)
             grid.addWidget(box, gi // 2, gi % 2)
 
+        idb = QGroupBox("SEC identity")
+        il = QHBoxLayout(idb)
+        self.id_label = QLabel()
+        self.id_label.setWordWrap(True)
+        il.addWidget(self.id_label, 1)
+        chg = QPushButton("Change…")
+        chg.clicked.connect(self._change_identity)
+        il.addWidget(chg)
+        self._show_identity()
+        r0 = (len(SETTING_GROUPS) + 1) // 2
+
         wl = QGroupBox("My Watchlist  (one ticker per line; optional ', Sector')")
         v = QVBoxLayout(wl)
         self.watch = QPlainTextEdit()
@@ -73,13 +84,26 @@ class SettingsTab(QWidget):
         note = QLabel(f"Settings and cache are stored in {APP_DIR}")
         note.setObjectName("muted")
         v.addWidget(note)
-        r = (len(SETTING_GROUPS) + 1) // 2
-        grid.addWidget(wl, r, 0, 1, 2)
+        grid.addWidget(idb, r0, 0, 1, 2)
+        grid.addWidget(wl, r0 + 1, 0, 1, 2)
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
         self.load(state.settings)
         if WATCHLIST_FILE.exists():
             self.watch.setPlainText(WATCHLIST_FILE.read_text())
+
+    def _show_identity(self):
+        from ..identity import identity_problem, load_identity
+        name, email = load_identity()
+        if identity_problem(name, email):
+            self.id_label.setText("Not set. The SEC requires your name and email for the insider-buying check.")
+        else:
+            self.id_label.setText(f"<b>{name}</b> &lt;{email}&gt; — sent only to sec.gov, saved only on this computer.")
+
+    def _change_identity(self):
+        from .identity_dialog import IdentityDialog
+        IdentityDialog(self, allow_skip=True).exec()
+        self._show_identity()
 
     def load(self, s: ScanSettings):
         for k, ed in self.editors.items():

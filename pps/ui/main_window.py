@@ -3,7 +3,9 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QTabWidget, QTextBrowser, QVBoxLayout, QWidget
 
-from ..config import APP_NAME
+from PySide6.QtGui import QIcon
+
+from ..config import APP_NAME, APP_VERSION, resource_path
 from . import theme
 from .scanner_tab import ScannerTab
 from .sector_tab import SectorTab
@@ -43,7 +45,7 @@ Footprint points are only added after a Deep Check.</p>
 <span class='m'>This approximates sweep activity; true sweep/block detection needs a paid real-time feed.</span><br>
 <b>Dark-pool proxy:</b> FINRA's daily off-exchange short-volume ratio. Readings ≥ 50% mean market makers are shorting
 to fill large buy orders (the same idea behind the DIX index).</p>
-<p class='m'>Set your name and email under Settings → SEC EDGAR User-Agent; the SEC requires it.</p>
+<p class='m'>The SEC requires a name and email for Form 4 lookups. You're asked on first launch; change it under Settings → SEC identity.</p>
 <h3>Sector Leaders</h3>
 <p>Returns for the 11 SPDR sector ETFs (plus optional industry-group ETFs) over 1D, 1W, 2W, 3W, 1M and 2M, shown
 absolute or relative to SPY. <b>Score</b> is the weighted average rank across all six timeframes. <b>Rotation</b> compares
@@ -57,7 +59,8 @@ class MainWindow(QMainWindow):
     def __init__(self, state: AppState):
         super().__init__()
         self.state = state
-        self.setWindowTitle(APP_NAME + ("  —  DEMO DATA" if state.demo else ""))
+        self.setWindowTitle(f"{APP_NAME} {APP_VERSION}" + ("  —  DEMO DATA" if state.demo else ""))
+        self.setWindowIcon(QIcon(str(resource_path("assets/app.ico"))))
         self.resize(1560, 940)
 
         central = QWidget()
@@ -69,16 +72,20 @@ class MainWindow(QMainWindow):
         head.setStyleSheet(f"background:{theme.PANEL};border-bottom:1px solid {theme.BORDER}")
         hl = QHBoxLayout(head)
         hl.setContentsMargins(16, 10, 16, 10)
-        logo = QLabel(f"<span style='color:{theme.ACCENT};font-size:20px;font-weight:900'>◉</span>"
+        logo = QLabel(f"<img src='{resource_path('assets/app.png').as_posix()}' width='26' height='26' "
+                      f"style='vertical-align:middle'>"
                       f"<span style='font-size:17px;font-weight:800'>&nbsp;Pressure Point</span>"
                       f"<span style='font-size:17px;font-weight:300;color:{theme.MUTED}'>&nbsp;Scanner</span>")
         logo.setStyleSheet("background:transparent;border:none")
         hl.addWidget(logo)
         hl.addStretch(1)
+        ver = QLabel(f"v{APP_VERSION}")
+        ver.setStyleSheet(f"color:{theme.MUTED};background:transparent;border:none")
         if state.demo:
             d = QLabel("DEMO MODE · synthetic data")
             d.setStyleSheet(f"color:{theme.AMBER};font-weight:700;background:transparent;border:none")
             hl.addWidget(d)
+        hl.addWidget(ver)
         v.addWidget(head)
 
         self.tabs = QTabWidget()

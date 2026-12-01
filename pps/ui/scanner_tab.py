@@ -287,6 +287,10 @@ class ScannerTab(QWidget):
             QMessageBox.information(self, "Demo mode", "Deep Check needs live data (SEC, Yahoo options, FINRA). "
                                                        "Start the app without --demo to use it.")
             return
+        from ..identity import has_identity
+        from .identity_dialog import IdentityDialog
+        if not has_identity():
+            IdentityDialog(self).exec()  # skipping still runs the options + off-exchange checks
         s, prices = self.state.settings, self.state.prices
 
         def job(progress, cancelled):
