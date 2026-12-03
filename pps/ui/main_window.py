@@ -7,11 +7,13 @@ from PySide6.QtGui import QIcon
 
 from ..config import APP_NAME, APP_VERSION, resource_path
 from . import theme
+from .confluence_tab import ConfluenceTab
 from .flag_tab import FlagTab
 from .scanner_tab import ScannerTab
 from .sector_tab import SectorTab
 from .settings_tab import SettingsTab
 from .state import AppState
+from .widgets import Worker
 
 GUIDE = f"""
 <style>
@@ -60,6 +62,15 @@ low, and the <b>measured move</b> target is the trigger plus the pole's height.<
 points are flagging, and <b>Overlap vs chance</b>, which divides the share of pressure points that are flagging by the
 share of all scanned stocks that are flagging. 1.0x means no relationship; well above 1 means the patterns tend to show up
 together. With only a handful of either pattern, treat it as a hint rather than a result.</p>
+<h3>Confluence</h3>
+<p>Keeps only the pressure points and bull flags whose sector ranks in the <b>top N</b> of the 11 SPDR sectors on the
+Sector Leaders ranking (default top 3, ranked by the composite score or any single timeframe). <b>Find Confluence</b>
+runs the stock scan and the sector refresh together. Each stock gets a <b>confluence score</b> (0–100):
+pattern quality 40 (the better of PSI and flag score, plus 10 when it is both a pressure point and a bull flag) ·
+sector leadership 30 · the stock's RS 15 · sector momentum 15 (sector rotating up, sector ETF above its 21 EMA).
+Trade levels come from the actionable pattern, the pressure point first.</p>
+<p class='m'>Stocks are matched to sectors by their GICS sector, so industry-group ETFs (semis, biotech…) are not used
+here. Watchlist tickers need a sector after the comma (e.g. <code>NVDA, Information Technology</code>).</p>
 <h3>Sector Leaders</h3>
 <p>Returns for the 11 SPDR sector ETFs (plus optional industry-group ETFs) over 1D, 1W, 2W, 3W, 1M and 2M, shown
 absolute or relative to SPY. <b>Score</b> is the weighted average rank across all six timeframes. <b>Rotation</b> compares
@@ -104,7 +115,10 @@ class MainWindow(QMainWindow):
 
         self.tabs = QTabWidget()
         self.scanner = ScannerTab(state)
-        self.flags = FlagTab(state, [self.scanner.universe.itemText(i) for i in range(self.scanner.universe.count())])
+        unis = [self.scanner.universe.itemText(i) for i in range(self.scanner.universe.count())]
+        self.flags = FlagTab(state, unis)
+        self.confluence = ConfluenceTab(state, unis)
+        self._conf_worker: Worker | None = None
         self.sectors = SectorTab(state)
         self.settings = SettingsTab(state)
         guide = QTextBrowser()
@@ -114,6 +128,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.scanner, "Pressure Points")
         self.tabs.addTab(self.flags, "Bull Flags")
         self.tabs.addTab(self.sectors, "Sector Leaders")
+        self.tabs.addTab(self.confluence, "Confluence")
         self.tabs.addTab(self.settings, "Settings")
         self.tabs.addTab(guide, "Guide")
         self.scanner.setups_changed.connect(self.sectors.render)
@@ -123,7 +138,48 @@ class MainWindow(QMainWindow):
         self.scanner.universe.currentIndexChanged.connect(self.flags.set_universe_index)
         self.flags.universe_changed.connect(self.scanner.universe.setCurrentIndex)
         self.flags.scan_requested.connect(self.scanner.start_scan)
+        # confluence: re-rank whenever the scan or the sector table changes
+        self.scanner.setups_changed.connect(self.confluence.render)
+        self.sectors.table_changed.connect(self.confluence.render)
+        self.scanner.busy_changed.connect(self.confluence.set_busy)
+        self.scanner.progress_changed.connect(self.confluence.on_progress)
+        self.scanner.universe.currentIndexChanged.connect(self.confluence.set_universe_index)
+        self.confluence.universe_changed.connect(self.scanner.universe.setCurrentIndex)
+        self.confluence.build_requested.connect(self.build_confluence)
         v.addWidget(self.tabs, 1)
         self.setCentralWidget(central)
         self.statusBar().setStyleSheet(f"color:{theme.MUTED}")
         self.statusBar().showMessage("Educational tool — not investment advice. Data: Yahoo Finance, SEC EDGAR, FINRA.")
+
+    def build_confluence(self):
+        """One click: stock scan (pressure points + bull flags) and sector leadership, then the Confluence tab."""
+        if self._conf_worker and self._conf_worker.isRunning():
+            return
+        scan_job, sector_job = self.scanner.scan_job(), self.sectors.refresh_job()
+
+        def job(progress, cancelled):
+            progress(0, 1, "Ranking sectors…")
+            etf_prices = sector_job(progress, cancelled)
+            if cancelled():
+                raise RuntimeError("Cancelled.")
+            return scan_job(progress, cancelled), etf_prices
+
+        def done(res):
+            scan_res, etf_prices = res
+            self.sectors.loaded(etf_prices)
+            self.scanner._scan_done(scan_res)  # emits setups_changed -> every tab re-renders
+
+        def failed(msg):
+            self.confluence.status.setText("Error: " + msg.splitlines()[0])
+            self.scanner._failed(msg)
+
+        self.scanner.set_busy(True)
+        self.confluence.btn.setEnabled(False)
+        w = Worker(job, self)
+        w.progress.connect(self.scanner._on_progress)
+        w.done.connect(done)
+        w.failed.connect(failed)
+        w.finished.connect(lambda: self.scanner.set_busy(False))
+        self.scanner.worker = w  # so the Pressure Points tab's Cancel button works too
+        self._conf_worker = w
+        w.start()

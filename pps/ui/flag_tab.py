@@ -60,6 +60,8 @@ class StatCard(QFrame):
         self.sub = QLabel("")
         self.sub.setObjectName("muted")
         self.sub.setStyleSheet(f"color:{theme.MUTED};font-size:11px")
+        self.sub.setWordWrap(True)
+        t.setWordWrap(True)
         for w in (t, self.value, self.sub):
             lay.addWidget(w)
         if tip:

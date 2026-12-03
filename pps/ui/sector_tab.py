@@ -5,7 +5,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 import pyqtgraph as pg
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel,
                                QMessageBox, QProgressBar, QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
@@ -79,6 +79,8 @@ class LeaderStrip(QWidget):
 
 
 class SectorTab(QWidget):
+    table_changed = Signal()
+
     def __init__(self, state: AppState, parent=None):
         super().__init__(parent)
         self.state = state
@@ -195,7 +197,8 @@ class SectorTab(QWidget):
             b.setChecked(k == lab)
         self.render()
 
-    def refresh(self):
+    def refresh_job(self):
+        """Sector-ETF download as a background job; reused by the Confluence tab."""
         s = self.state.settings
         demo = self.state.demo
         tickers = list(etf_universe(True)) + [s.benchmark]
@@ -205,6 +208,10 @@ class SectorTab(QWidget):
                 return demo_etfs(tickers)
             return data.cached_download(tickers, 200, max_age_min=15, progress=progress, cancelled=cancelled)
 
+        return job
+
+    def refresh(self):
+        job = self.refresh_job()
         self.btn.setEnabled(False)
         self.worker = Worker(job, self)
         self.worker.progress.connect(lambda i, n, m: (self.progress.setRange(0, max(n, 1)), self.progress.setValue(i),
@@ -213,6 +220,9 @@ class SectorTab(QWidget):
         self.worker.failed.connect(lambda m: (self.status.setText("Error"), QMessageBox.warning(self, "Sectors", m)))
         self.worker.finished.connect(lambda: self.btn.setEnabled(True))
         self.worker.start()
+
+    def loaded(self, prices):
+        self._loaded(prices)
 
     def _loaded(self, prices):
         self.state.etf_prices = prices
@@ -224,6 +234,7 @@ class SectorTab(QWidget):
         s = self.state.settings
         self.state.sector_table = leadership_table(self.state.etf_prices, etf_universe(self.ind.isChecked()), s.benchmark)
         self.render()
+        self.table_changed.emit()
 
     # ------------------------------------------------------------------
     def render(self):
