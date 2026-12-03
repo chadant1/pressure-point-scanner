@@ -1,0 +1,36 @@
+name: Backtest
+
+# Walk-forward backtest of the scanner's patterns (scripts/backtest.py).
+# Runs on pushes to backtest/* branches, or by hand from the Actions tab.
+on:
+  push:
+    branches: ["backtest/**"]
+  workflow_dispatch:
+    inputs:
+      universe:
+        description: "Universe"
+        default: "S&P 500"
+      months:
+        description: "Signal window (months)"
+        default: "12"
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (no GUI packages needed)
+        run: pip install "pandas>=2.1" "numpy>=1.26" "yfinance>=0.2.50" "requests>=2.31" "lxml>=5.0"
+      - name: Run backtest
+        run: |
+          python scripts/backtest.py --universe "${{ github.event.inputs.universe || 'S&P 500' }}" \
+            --months "${{ github.event.inputs.months || '12' }}" --workers 4 --out backtest_results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backtest-results
+          path: backtest_results/
