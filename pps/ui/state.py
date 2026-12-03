@@ -18,5 +18,7 @@ class AppState:
     sectors: dict[str, str] = field(default_factory=dict)
     setups: list[Setup] = field(default_factory=list)
     flags: list[Flag] = field(default_factory=list)
+    setups_body: list[Setup] = field(default_factory=list)  # same scan on candle bodies (no wicks)
+    flags_body: list[Flag] = field(default_factory=list)
     etf_prices: dict[str, pd.DataFrame] = field(default_factory=dict)
     sector_table: pd.DataFrame | None = None

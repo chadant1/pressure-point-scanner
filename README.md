@@ -101,6 +101,15 @@ Each stock gets a **confluence score** (0–100):
 
 Click a row for the chart (switch between the pressure-point and bull-flag view when it is both), the score breakdown, a checklist, and trade levels taken from the actionable pattern (pressure point first). **Show** filters to actionable setups or to stocks in both patterns. Industry-group ETFs aren't used here, because stocks are matched by GICS sector; watchlist tickers need a sector after the comma (`NVDA, Information Technology`).
 
+### Candle Bodies
+Every scan also runs the pressure-point and bull-flag rules a second time on **candle bodies**: each candle's high becomes the top of its open-close body and its low the bottom, so wicks are ignored. On bodies:
+
+* ceilings, flag highs and triggers sit where bodies stalled, not where a wick spiked;
+* a breakout needs a body (a close, or a gap open) above the trigger, not just a wick;
+* stops go under the lowest body. That's often tighter, but bodies also smooth out small dips, so a tiny final pullback that only shows in the wicks can leave the wick stop closer.
+
+The tab lists every pattern as found on **Both**, **Bodies only** or **Wicks only**, with the body and wick triggers, stops and risk side by side. Click a row for the chart (levels from bodies or wicks, and an option to draw the candles without wicks) and, for a pattern missing on one side, the rule that stopped it there. Cards across the top compare the counts, how many wick breakouts a body confirms, how often the body stop is tighter, and how much of a typical candle is body. ADR% still uses the full candle. The Explain window has a candle-bodies section too.
+
 ### Explain a ticker
 Type a symbol in the **Explain a ticker** box at the top right and press Enter. A window shows:
 
@@ -174,6 +183,7 @@ pps/footprint.py       SEC Form 4, options activity, FINRA off-exchange
 pps/sectors.py         sector / industry ETF leadership
 pps/confluence.py      setups in the leading sectors + confluence score
 pps/explain.py         rule-by-rule explanation for one ticker
+pps/bodies.py          candle-body (no-wick) scan + comparison
 pps/data.py            price download + cache
 pps/universe.py        index constituents + watchlist
 pps/ui/                PySide6 desktop interface

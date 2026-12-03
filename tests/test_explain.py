@@ -17,12 +17,14 @@ def test_explain_flag_and_universes():
                   sector=sec["FLGA"], last_universe="S&P 500", in_last_scan=False, universe_prices=px,
                   sector_table=tab, top_n=11)
     titles = [x.title for x in rep.sections]
-    assert titles == ["Scan universes", "Stock", "Pressure point", "Bull flag", "Sector & confluence"]
+    assert titles == ["Scan universes", "Stock", "Pressure point", "Bull flag", "Candle bodies (no wicks)",
+                      "Sector & confluence"]
     uni = rep.sections[0]
     assert "S&P 600 SmallCap" in uni.verdict and uni.good
     assert any(r.startswith("Last scan") and ok is False for ok, r, _ in uni.steps)
     assert rep.flag is not None and rep.sections[3].good
-    assert rep.sections[4].good and "Confluence" in rep.sections[4].verdict
+    assert rep.sections[4].good  # the synthetic flag also shows up on bodies
+    assert rep.sections[5].good and "Confluence" in rep.sections[5].verdict
 
 
 def test_explain_rejection_and_missing_data():

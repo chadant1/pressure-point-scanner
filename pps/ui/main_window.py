@@ -8,6 +8,7 @@ from PySide6.QtGui import QIcon
 
 from ..config import APP_NAME, APP_VERSION, resource_path
 from . import theme
+from .bodies_tab import BodiesTab
 from .confluence_tab import ConfluenceTab
 from .explain_dialog import ExplainDialog
 from .flag_tab import FlagTab
@@ -68,6 +69,15 @@ is <b>Failed</b>. Turn this off under Settings → Bull flags.</p>
 points are flagging, and <b>Overlap vs chance</b>, which divides the share of pressure points that are flagging by the
 share of all scanned stocks that are flagging. 1.0x means no relationship; well above 1 means the patterns tend to show up
 together. With only a handful of either pattern, treat it as a hint rather than a result.</p>
+<h3>Candle Bodies</h3>
+<p>Every scan also runs the pressure-point and bull-flag rules a second time on <b>candle bodies</b>: each candle's high
+becomes the top of its open-close body and its low the bottom, so wicks are ignored. Ceilings, flag highs and triggers
+then sit where bodies stalled rather than where a wick spiked, a breakout needs a body (a close or a gap open) above the
+trigger, and stops go under the lowest body. That stop is often tighter, but bodies also smooth out small dips, so
+a tiny final pullback that only shows in the wicks can leave the wick stop closer. The tab lists each pattern as found on
+<b>Both</b>, <b>Bodies only</b> or <b>Wicks only</b>, with both sets of levels side by side, and for a pattern missing on
+one side it names the rule that stopped it. The cards compare the counts, how many breakouts a body confirms, median stop
+distance on bodies vs wicks, and how much of a typical candle is body. ADR% still uses the full candle.</p>
 <h3>Confluence</h3>
 <p>Keeps only the pressure points and bull flags whose sector ranks in the <b>top N</b> of the 11 SPDR sectors on the
 Sector Leaders ranking (default top 3, ranked by the composite score or any single timeframe). <b>Find Confluence</b>
@@ -139,6 +149,7 @@ class MainWindow(QMainWindow):
         unis = [self.scanner.universe.itemText(i) for i in range(self.scanner.universe.count())]
         self.flags = FlagTab(state, unis)
         self.confluence = ConfluenceTab(state, unis)
+        self.bodies = BodiesTab(state, unis)
         self._conf_worker: Worker | None = None
         self.sectors = SectorTab(state)
         self.settings = SettingsTab(state)
@@ -148,6 +159,7 @@ class MainWindow(QMainWindow):
         guide.setStyleSheet(f"background:{theme.BG};border:none;padding:18px 28px")
         self.tabs.addTab(self.scanner, "Pressure Points")
         self.tabs.addTab(self.flags, "Bull Flags")
+        self.tabs.addTab(self.bodies, "Candle Bodies")
         self.tabs.addTab(self.sectors, "Sector Leaders")
         self.tabs.addTab(self.confluence, "Confluence")
         self.tabs.addTab(self.settings, "Settings")
@@ -167,6 +179,12 @@ class MainWindow(QMainWindow):
         self.scanner.universe.currentIndexChanged.connect(self.confluence.set_universe_index)
         self.confluence.universe_changed.connect(self.scanner.universe.setCurrentIndex)
         self.confluence.build_requested.connect(self.build_confluence)
+        self.scanner.setups_changed.connect(self.bodies.render)
+        self.scanner.busy_changed.connect(self.bodies.set_busy)
+        self.scanner.progress_changed.connect(self.bodies.on_progress)
+        self.scanner.universe.currentIndexChanged.connect(self.bodies.set_universe_index)
+        self.bodies.universe_changed.connect(self.scanner.universe.setCurrentIndex)
+        self.bodies.scan_requested.connect(self.scanner.start_scan)
         v.addWidget(self.tabs, 1)
         self.setCentralWidget(central)
         self.statusBar().setStyleSheet(f"color:{theme.MUTED}")
