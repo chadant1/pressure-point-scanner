@@ -232,7 +232,9 @@ def stats(t: pd.DataFrame, plan: str = "2R") -> dict:
         return {"trades": 0}
     wins, losses = r[r > 0], r[r <= 0]
     pf = wins.sum() / -losses.sum() if losses.sum() < 0 else float("inf")
+    se = float(r.std(ddof=1) / len(r) ** 0.5) if len(r) > 1 else float("nan")
     return {"trades": int(len(r)), "win_rate": float((r > 0).mean() * 100), "avg_r": float(r.mean()),
+            "avg_r_lo": float(r.mean() - 1.96 * se), "avg_r_hi": float(r.mean() + 1.96 * se),
             "median_r": float(r.median()), "avg_win_r": float(wins.mean()) if len(wins) else 0.0,
             "avg_loss_r": float(losses.mean()) if len(losses) else 0.0, "profit_factor": float(pf),
             "total_r": float(r.sum()), "avg_days": float(t[f"days_{plan}"].mean()),
@@ -245,13 +247,15 @@ def summarize(trades: pd.DataFrame) -> dict:
         t = trades[trades["strategy"] == k]
         out["by_strategy"][k] = {plan: stats(t, plan) for plan in EXIT_PLANS}
     br = out["breakdowns"]
-    for k in ("pp_wick", "pp_body", "flag_wick", "flag_body"):
+    for k in ("pp_wick", "pp_body", "flag_wick", "flag_body", "baseline"):
         t = trades[trades["strategy"] == k]
         if t.empty:
             continue
         b = br[k] = {}
         b["leading sector"] = stats(t[t["lead_sector"] == True])  # noqa: E712
         b["other sectors"] = stats(t[t["lead_sector"] == False])  # noqa: E712
+        if k == "baseline":
+            continue
         b["also the other pattern"] = stats(t[t["with_other"]])
         b["only this pattern"] = stats(t[~t["with_other"]])
         hi = t["score"] >= 70
@@ -266,14 +270,17 @@ def summarize(trades: pd.DataFrame) -> dict:
 def report_md(trades: pd.DataFrame, summary: dict, meta: dict) -> str:
     def row(name, st):
         if not st.get("trades"):
-            return f"| {name} | 0 | | | | | |"
+            return f"| {name} | 0 | | | | | | |"
         pf = "∞" if st["profit_factor"] == float("inf") else f"{st['profit_factor']:.2f}"
-        return (f"| {name} | {st['trades']} | {st['win_rate']:.1f}% | {st['avg_r']:+.2f}R | {pf} | "
+        ci = "" if st["avg_r_lo"] != st["avg_r_lo"] else f"{st['avg_r_lo']:+.2f} to {st['avg_r_hi']:+.2f}"
+        return (f"| {name} | {st['trades']} | {st['win_rate']:.1f}% | {st['avg_r']:+.2f}R | {ci} | {pf} | "
                 f"{st['avg_risk_pct']:.1f}% | {st['avg_days']:.1f} |")
-    head = "| | Trades | Win rate | Avg R / trade | Profit factor | Avg stop | Avg days |\n|---|---|---|---|---|---|---|"
+    head = ("| | Trades | Win rate | Avg R / trade | 95% range of avg R | Profit factor | Avg stop | Avg days |\n"
+            "|---|---|---|---|---|---|---|---|")
     lines = [f"# Backtest: {meta.get('universe')} · signals {meta.get('start')} → {meta.get('end')}", "",
              f"{meta.get('stocks')} stocks · data through {meta.get('data_end')} · order good for "
-             f"{meta.get('order_days')} days · max hold {meta.get('max_hold')} days · no costs", ""]
+             f"{meta.get('order_days')} days · max hold {meta.get('max_hold')} days · no costs · "
+             f"SPY over the window: {meta.get('spy_return', float('nan')):+.1f}%", ""]
     for plan in EXIT_PLANS:
         lines += [f"## Exit plan: {plan if plan != 'hold' else 'stop or ' + str(meta.get('max_hold')) + '-day time exit'}",
                   "", head]

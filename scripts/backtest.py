@@ -64,6 +64,10 @@ def main():
     meta = {"universe": uname, "start": str(start), "end": str(end), "data_end": str(last.date()),
             "stocks": len(prices), "order_days": a.order_days, "max_hold": a.max_hold, "top_n": a.top_n,
             "run_date": str(date.today()), "seconds": round(time.time() - t0)}
+    spy = etf.get("SPY") if etf else None
+    if spy is not None and len(spy):
+        w = spy["Close"].loc[str(start):str(end)]
+        meta["spy_return"] = float((w.iloc[-1] / w.iloc[0] - 1) * 100)
     trades.to_csv(out / "trades.csv", index=False)
     summ = backtest.summarize(trades) if len(trades) else {}
     (out / "summary.json").write_text(json.dumps({"meta": meta, **summ}, indent=1, default=str))

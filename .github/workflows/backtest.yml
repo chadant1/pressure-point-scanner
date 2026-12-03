@@ -5,6 +5,7 @@ name: Backtest
 on:
   push:
     branches: ["backtest/**"]
+    paths-ignore: ["backtest_results/**"]
   workflow_dispatch:
     inputs:
       universe:
@@ -13,6 +14,9 @@ on:
       months:
         description: "Signal window (months)"
         default: "12"
+
+permissions:
+  contents: write
 
 jobs:
   backtest:
@@ -34,3 +38,11 @@ jobs:
         with:
           name: backtest-results
           path: backtest_results/
+      - name: Save results to this branch (backtest branches only)
+        if: success() && startsWith(github.ref, 'refs/heads/backtest/')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f backtest_results
+          git commit -m "Backtest results ${{ github.run_id }} [skip ci]" || exit 0
+          git push
