@@ -1,6 +1,6 @@
 # Pressure Point Scanner
 
-A desktop app for Windows, macOS and Linux. It scans US stocks for **pressure points**: price zones where pent-up supply has been absorbed by persistent institutional buying. It also ranks **sector leadership** over 1D, 1W, 2W, 3W, 1M and 2M.
+A desktop app for Windows, macOS and Linux. It scans US stocks for **pressure points**: price zones where pent-up supply has been absorbed by persistent institutional buying. The same scan also finds **bull flags**, so you can see how often the two patterns line up. It also ranks **sector leadership** over 1D, 1W, 2W, 3W, 1M and 2M.
 
 > Educational tool, not investment advice. It uses free public data, which may be delayed or incomplete.
 
@@ -47,6 +47,8 @@ Pick a universe and click **Scan for Pressure Points**. The universes are S&P 50
 | Trigger / Stop / Risk | Buy-stop just above the ceiling, stop just under the final pullback low, and the distance between them |
 | Pullbacks | Depth of each retreat from the ceiling, left to right (e.g. `15% → 8.2% → 3.0%`) |
 | Dry-up | Volume in the final coil ÷ 50-day average volume |
+| ADR% | Average Daily Range %: the average of (High ÷ Low − 1) over the last 20 bars. The trade plan also shows the stop distance in ADRs |
+| Flag | The stock is also in a bull flag (Flagging, Breakout or Failed) |
 | RS | Relative-strength rating from 1 to 99 within the scanned universe |
 
 Click a row to see:
@@ -62,6 +64,15 @@ Click a row to see:
 * **Dark-pool proxy**: FINRA's daily off-exchange short-volume ratio. A reading of 50% or more suggests market makers are shorting to fill large buy orders, the same idea behind the DIX index.
 
 **Export CSV** saves the current filtered list.
+
+### Bull Flags
+The same scan (either tab's Scan button) looks for bull flags in the chosen universe:
+
+* **Flagpole**: a fast advance, by default at least 15% in 3–20 bars, on at least average volume.
+* **Flag**: 3–20 bars that drift sideways or down, give back no more than 50% of the pole, and trade on lighter volume than the pole (≤ 0.9×).
+* **Plan**: trigger just above the flag high, stop just under the flag low, and a measured-move target of trigger + pole height.
+
+The strip at the top compares the two patterns: how many flags are also pressure points, how many pressure points are flagging, **Overlap vs chance** (share of pressure points that are flagging ÷ share of all scanned stocks that are flagging; 1.0x means no relationship), and median ADR% for flags, pressure points and the whole universe. The **Pressure Pt** column shows the stage and PSI when a flag is also a pressure point, and **Only pressure points too** filters to the overlap. Every threshold is under **Settings → Bull flags**.
 
 ### Sector Leaders
 Click **Refresh Sector Leadership** to load:
@@ -129,6 +140,7 @@ installer/             Inno Setup script for PressurePointScanner-Setup.exe
 assets/                app icon (tools/make_icon.py regenerates it)
 pps/identity.py        SEC name/email (first-launch prompt)
 pps/pattern.py         pressure-point detector
+pps/flag.py            bull-flag detector
 pps/scoring.py         P.S.I. gauge
 pps/scanner.py         RS ranking + scan orchestration
 pps/footprint.py       SEC Form 4, options activity, FINRA off-exchange

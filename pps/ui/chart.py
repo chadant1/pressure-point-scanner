@@ -7,6 +7,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPicture
 from PySide6.QtWidgets import QGraphicsRectItem, QVBoxLayout, QWidget
 
+from ..flag import Flag
 from ..indicators import ema, sma
 from ..pattern import Setup
 from . import theme
@@ -236,3 +237,54 @@ class StockChart(QWidget):
             j = st.breakout_idx
             self.price.plot([j], [l[j] * 0.985], pen=None, symbol="t1", symbolSize=14,
                             symbolBrush=theme.ACCENT, symbolPen=None)
+
+    # ------------------------------------------------------------------
+    def plot_flag(self, ticker: str, df: pd.DataFrame, f: Flag, ema_period: int = 21, bars: int = 75):
+        """Chart a bull flag: the pole, the shaded flag, trigger / stop and the measured-move target."""
+        bars = max(bars, len(df) - f.pole_start_idx + 15)
+        self.plot(ticker, df, None, ema_period, bars)
+        df = self.df
+        n = len(df)
+        if n == 0:
+            return
+        h = df["High"].to_numpy(float)
+        l = df["Low"].to_numpy(float)
+        s0 = max(0, min(n - bars, f.pole_start_idx - 10))
+        right = n + max(16, (n - s0) // 5)
+        i0, p, e = f.pole_start_idx, f.pole_top_idx, f.flag_end_idx
+
+        rect = QGraphicsRectItem(QRectF(p + 0.5, f.flag_low, e - p, f.flag_high - f.flag_low))
+        col = QColor(theme.AMBER)
+        col.setAlpha(30)
+        rect.setBrush(QBrush(col))
+        rect.setPen(QPen(QColor(theme.AMBER), 0))
+        self.price.addItem(rect)
+        self.price.plot([i0, p], [f.pole_low, f.pole_high], pen=pg.mkPen(theme.GREEN, width=2.2))
+        _label(self.price, (i0 + p) / 2, (f.pole_low + f.pole_high) / 2, f"+{f.pole_pct:.0f}% pole",
+               theme.GREEN, anchor=(1.05, 0.5), bold=True)
+        _label(self.price, p, f.flag_low, f"flag {f.flag_bars}d · -{f.flag_depth_pct:.1f}%",
+               theme.AMBER, anchor=(1.05, -0.1), bold=True)
+        _hline(self.price, e - 2, right, f.buy_trigger, theme.GREEN, Qt.DashLine, 1.8)
+        _hline(self.price, e - 2, right, f.stop, theme.RED, Qt.DashLine, 1.8)
+        _label(self.price, right, f.buy_trigger, f"BUY {f.buy_trigger:.2f}", theme.GREEN, anchor=(1, 1.1), bold=True)
+        _label(self.price, right, f.stop, f"STOP {f.stop:.2f}  (-{f.risk_pct:.1f}%)", theme.RED,
+               anchor=(1, -0.1), bold=True)
+        ylo, yhi = float(l[s0:].min()), float(h[s0:].max())
+        ylo, yhi = min(ylo, f.stop), max(yhi, f.buy_trigger)
+        if f.stage == "Breakout":
+            _hline(self.price, e, right, f.target, theme.ACCENT, Qt.DotLine, 1.2)
+            _label(self.price, right, f.target, f"Measured move {f.target:.2f}", theme.ACCENT, anchor=(1, 1.1))
+            yhi = max(yhi, f.target)
+        if f.breakout_idx is not None:
+            j = f.breakout_idx
+            self.price.plot([j], [l[j] * 0.985], pen=None, symbol="t1", symbolSize=14,
+                            symbolBrush=theme.ACCENT, symbolPen=None)
+        pad = (yhi - ylo) * 0.08
+        self.price.setXRange(s0 - 1, right, padding=0)
+        self.price.setYRange(ylo - pad, yhi + pad * 1.6, padding=0)
+        col = theme.FLAG_COLORS.get(f.stage, theme.TEXT)
+        self.title.setHtml(f"<span style='color:{theme.TEXT};font-size:15px;font-weight:800'>{ticker}</span>"
+                           f"<span style='font-size:13px;font-weight:700'> · <span style='color:{col}'>"
+                           f"Bull flag · {f.stage}</span></span>")
+        vr = self.price.vb.viewRange()
+        self.title.setPos(vr[0][0], vr[1][1])

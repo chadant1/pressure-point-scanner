@@ -19,7 +19,7 @@ from .chart import StockChart
 from .state import AppState
 from .widgets import ComponentBars, NumItem, PsiGauge, Worker, psi_color
 
-COLUMNS = ["Ticker", "Stage", "PSI", "Price", "Trigger", "Stop", "Risk", "To Trig.",
+COLUMNS = ["Ticker", "Stage", "PSI", "ADR%", "Flag", "Price", "Trigger", "Stop", "Risk", "To Trig.",
            "Pullbacks", "Base", "Impulse", "Dry-up", "RS", "Footprint", "Sector"]
 TIPS = {
     "PSI": "Pressure Score Index (0-100): impulse, tightening, volume, proximity, trend, RS, footprint",
@@ -32,6 +32,9 @@ TIPS = {
     "Dry-up": "Volume in the final coil ÷ 50-day average volume (lower = sellers exhausted)",
     "RS": "Relative-strength rating 1-99 vs the scanned universe (weighted 12-month performance)",
     "Impulse": "Size of the advance into the base",
+    "ADR%": "Average Daily Range %: average (High ÷ Low − 1) over the last 20 bars (period set in Settings). "
+            "How far the stock typically moves in a day",
+    "Flag": "Also in a bull-flag pattern right now (see the Bull Flags tab)",
     "Base": "Length of the base in trading days",
     "Footprint": "Institutional footprint (run Deep Check): insider buys · unusual calls · off-exchange short ratio",
 }
@@ -62,8 +65,14 @@ def footprint_summary(fp: dict) -> str:
     return " · ".join(parts) or "none"
 
 
+def fmt_adr(v: float) -> str:
+    return "" if v != v else f"{v:.1f}%"
+
+
 class ScannerTab(QWidget):
     setups_changed = Signal()
+    busy_changed = Signal(bool)
+    progress_changed = Signal(int, int, str)
 
     def __init__(self, state: AppState, parent=None):
         super().__init__(parent)
@@ -186,7 +195,7 @@ class ScannerTab(QWidget):
         self.plan.setVerticalSpacing(5)
         self.plan_labels = {}
         rows = ["Buy trigger", "Stop", "Risk / share", "Position size", "Target 2R", "Target 3R", "Target 5R",
-                "Ceiling tests", "Volume today"]
+                "Ceiling tests", "Volume today", "ADR%"]
         for i, r in enumerate(rows):
             k = QLabel(r)
             k.setObjectName("muted")
@@ -217,11 +226,13 @@ class ScannerTab(QWidget):
         self.btn_deep.setEnabled(not busy and bool(self.state.setups))
         self.btn_cancel.setEnabled(busy)
         self.universe.setEnabled(not busy)
+        self.busy_changed.emit(busy)
 
     def _on_progress(self, i, n, msg):
         self.progress.setRange(0, max(n, 1))
         self.progress.setValue(i)
         self.status.setText(msg)
+        self.progress_changed.emit(i, n, msg)
 
     def cancel(self):
         if self.worker:
@@ -246,8 +257,12 @@ class ScannerTab(QWidget):
                                               progress=progress, cancelled=cancelled)
                 if not prices:
                     raise RuntimeError("No price data was downloaded. Check your internet connection.")
-            setups = scanner.scan(prices, sectors, s, progress=progress, cancelled=cancelled)
-            return prices, sectors, setups
+            rs = scanner.rs_ratings(prices)
+            setups = scanner.scan(prices, sectors, s, progress=progress, cancelled=cancelled, rs=rs)
+            flags = scanner.scan_flags(prices, sectors, s, progress=progress, cancelled=cancelled, rs=rs)
+            progress(1, 1, f"Found {len(setups)} pressure point(s) and {len(flags)} bull flag(s) "
+                           f"in {len(prices)} symbols")
+            return prices, sectors, setups, flags
 
         self._run(job, self._scan_done)
 
@@ -265,12 +280,13 @@ class ScannerTab(QWidget):
         QMessageBox.warning(self, "Pressure Point Scanner", msg)
 
     def _scan_done(self, res):
-        prices, sectors, setups = res
+        prices, sectors, setups, flags = res
         self.state.prices, self.state.sectors, self.state.setups = prices, sectors, setups
+        self.state.flags = flags
         self.state.universe_name = self.universe.currentText()
         n_act = sum(1 for x in setups if x.stage in ("Coiled", "Breakout"))
         self.status.setText(f"{datetime.now():%H:%M} · scanned {len(prices)} symbols · "
-                            f"{len(setups)} pressure points ({n_act} actionable)")
+                            f"{len(setups)} pressure points ({n_act} actionable) · {len(flags)} bull flags")
         self.refresh_table()
         self.setups_changed.emit()
         if self.table.rowCount():
@@ -336,6 +352,7 @@ class ScannerTab(QWidget):
         t.setSortingEnabled(False)
         t.clearContents()
         t.setRowCount(len(rows))
+        flags = {f.ticker: f for f in self.state.flags}
         bold = QFont()
         bold.setBold(True)
         for r, x in enumerate(rows):
@@ -366,6 +383,12 @@ class ScannerTab(QWidget):
             it.setForeground(QColor(theme.GREEN if x.dryup_ratio <= self.state.settings.dryup_ratio_max else theme.AMBER))
             put("Dry-up", it)
             put("RS", NumItem(x.rs_rating, f"{x.rs_rating:.0f}"))
+            put("ADR%", NumItem(x.adr_pct, fmt_adr(x.adr_pct)))
+            fl = flags.get(x.ticker)
+            it = QTableWidgetItem(fl.stage if fl else "")
+            if fl:
+                it.setForeground(QColor(theme.FLAG_COLORS.get(fl.stage, theme.TEXT)))
+            put("Flag", it)
             put("Footprint", QTableWidgetItem(footprint_summary(x.footprint)))
             put("Sector", QTableWidgetItem(x.sector))
         t.setSortingEnabled(True)
@@ -411,6 +434,10 @@ class ScannerTab(QWidget):
             L[k].setText(f"{t:.2f}  (+{(t / x.buy_trigger - 1) * 100:.1f}%)")
         L["Ceiling tests"].setText(str(x.ceiling_touches))
         L["Volume today"].setText(f"{x.today_vol_ratio:.2f}x avg")
+        if x.adr_pct == x.adr_pct and x.adr_pct > 0:
+            L["ADR%"].setText(f"{x.adr_pct:.1f}%  (stop = {x.risk_pct / x.adr_pct:.1f} ADR)")
+        else:
+            L["ADR%"].setText("—")
         self.fp_text.setText(self._fp_html(x))
 
     def _fp_html(self, x: Setup) -> str:

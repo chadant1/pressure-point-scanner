@@ -53,6 +53,19 @@ def pressure_point(seed=0, depths=(15, 8, 3), ceiling=70.0, breakout=False, extr
     return _frame(*_path(wp, base * 0.9, rng))
 
 
+def bull_flag(seed=0, pole_pct=25.0, pole_bars=8, flag_bars=7, retrace=0.35, start=50.0, breakout=False):
+    """An uptrend, a fast flagpole on heavy volume, then a quiet flag drifting down."""
+    rng = np.random.default_rng(seed)
+    top = start * (1 + pole_pct / 100)
+    flag_low = top - (top - start) * retrace
+    wp = [(150, start * 0.97, 1.0), (6, start, 0.9), (pole_bars, top, 2.4)]
+    half = max(1, flag_bars // 2)
+    wp += [(half, (top + flag_low) / 2 * 1.01, 0.8), (flag_bars - half, flag_low * 1.01, 0.6)]
+    if breakout:
+        wp += [(1, top * 1.02, 2.5)]
+    return _frame(*_path(wp, start * 0.8, rng, noise=0.003))
+
+
 def random_stock(seed=0, drift=0.0004, vol=0.02, n=300, start=40.0):
     rng = np.random.default_rng(seed)
     r = rng.normal(drift, vol, n)
@@ -78,6 +91,15 @@ def demo_universe(n_random=40):
     for i, (t, kw) in enumerate(specs):
         prices[t] = pressure_point(seed=i + 1, **kw)
         sectors[t] = SECTORS[i % 3]
+    flags = [
+        ("FLGA", dict(pole_pct=28, pole_bars=7, flag_bars=6, retrace=0.3)),
+        ("FLGB", dict(pole_pct=22, pole_bars=10, flag_bars=9, retrace=0.4, start=80)),
+        ("FLGC", dict(pole_pct=35, pole_bars=6, flag_bars=5, retrace=0.25, start=25, breakout=True)),
+        ("FLGD", dict(pole_pct=19, pole_bars=9, flag_bars=8, retrace=0.45, start=140)),
+    ]
+    for i, (t, kw) in enumerate(flags):
+        prices[t] = bull_flag(seed=50 + i, **kw)
+        sectors[t] = SECTORS[(i + 3) % len(SECTORS)]
     for i in range(n_random):
         t = f"RND{i:02d}"
         prices[t] = random_stock(seed=100 + i, drift=np.random.default_rng(i).normal(0.0004, 0.0008))

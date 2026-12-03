@@ -61,6 +61,19 @@ def zigzag(high: np.ndarray, low: np.ndarray, pct: float) -> list[tuple[int, flo
     return pivots
 
 
+def adr_pct(high: np.ndarray, low: np.ndarray, period: int = 20) -> float:
+    """Average Daily Range %: mean of (High / Low) over the last ``period`` bars, minus 1, in percent.
+
+    A stock with ADR% 5 typically moves about 5% from low to high in a day.
+    """
+    h = np.asarray(high, float)[-period:]
+    lo = np.asarray(low, float)[-period:]
+    ok = (lo > 0) & np.isfinite(h) & np.isfinite(lo)
+    if ok.sum() == 0:
+        return float("nan")
+    return float((np.mean(h[ok] / lo[ok]) - 1) * 100)
+
+
 def weighted_rs_return(close: np.ndarray) -> float:
     """IBD-style weighted 12-month performance (40% last quarter)."""
     n = len(close)
