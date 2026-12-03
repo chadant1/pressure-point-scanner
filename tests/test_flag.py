@@ -67,3 +67,59 @@ def test_demo_scan_adds_adr_and_flags():
     assert all(f.adr_pct > 0 for f in flags)
     assert "ADR %" in scanner.setups_to_frame(setups).columns
     assert "Pressure Point" in scanner.flags_to_frame(flags, setups).columns
+
+
+def _poke(df, high_mult=1.015, vol_mult=0.5, close_at=None):
+    """Append one bar that pushes above the flag high on light volume and closes back inside."""
+    import pandas as pd
+    last = df.iloc[-1]
+    fh = df["High"].iloc[-6:].max()
+    row = dict(Open=last.Close, High=fh * high_mult, Low=last.Close * 0.99,
+               Close=close_at if close_at is not None else last.Close * 1.002,
+               Volume=float(df["Volume"].iloc[-50:].mean() * vol_mult))
+    return pd.concat([df, pd.DataFrame([row], index=[df.index[-1] + pd.offsets.BDay(1)])])
+
+
+def test_light_volume_poke_keeps_flag():
+    from dataclasses import replace
+    for seed in range(5):
+        base = bull_flag(seed=seed)
+        f0 = detect_flag(base, S, "T")
+        df = _poke(base)
+        tr = []
+        f = detect_flag(df, S, "T", tr)
+        assert f is not None and f.stage == "Flagging", tr
+        assert f.false_breakout_idx == len(df) - 1
+        assert f.buy_trigger > f0.buy_trigger  # trigger moved above the push
+        assert any("False breakout" in n for n in f.notes)
+        assert tr and tr[-1][0] is True
+        # with the setting off it is a failed breakout again
+        g = detect_flag(df, replace(S, flag_light_poke_keeps_flag=False), "T")
+        assert g is not None and g.stage == "Failed"
+
+
+def test_poke_still_flagging_days_later():
+    import pandas as pd
+    df = _poke(bull_flag(seed=1))
+    for _ in range(5):  # quiet days inside the flag
+        last = df.iloc[-1]
+        row = dict(Open=last.Close, High=last.Close * 1.005, Low=last.Close * 0.995, Close=last.Close,
+                   Volume=float(df["Volume"].iloc[-50:].mean() * 0.5))
+        df = pd.concat([df, pd.DataFrame([row], index=[df.index[-1] + pd.offsets.BDay(1)])])
+        f = detect_flag(df, S, "T")
+        assert f is not None and f.stage == "Flagging"
+
+
+def test_heavy_volume_failure_still_fails():
+    f = detect_flag(_poke(bull_flag(seed=2), vol_mult=3.0), S, "T")
+    assert f is not None and f.stage == "Failed"
+
+
+def test_traces_explain_rejections():
+    from pps.pattern import detect
+    tr = []
+    assert detect_flag(bull_flag(seed=0, pole_pct=6), S, "T", tr) is None
+    assert tr and any(ok is False for ok, _, _ in tr)
+    tr = []
+    st, why = detect(random_stock(seed=3), S, "R", tr)
+    assert st is None and tr[-1][0] is False and tr[-1][1]

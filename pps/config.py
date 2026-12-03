@@ -7,7 +7,7 @@ from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 
 APP_NAME = "Pressure Point Scanner"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 APP_DIR = Path.home() / ".pressure_point_scanner"
 CACHE_DIR = APP_DIR / "cache"
 SETTINGS_FILE = APP_DIR / "settings.json"
@@ -82,6 +82,7 @@ class ScanSettings:
     flag_max_retrace_pct: float = 50.0  # flag low may give back at most this % of the pole
     flag_max_slope_pct: float = 0.3  # flag closes may rise at most this % per bar (flags drift flat/down)
     flag_volume_ratio_max: float = 0.9  # flag avg volume / pole avg volume
+    flag_light_poke_keeps_flag: bool = True  # light-volume push above the flag that closes back inside = still Flagging
 
     # ---- Sectors ------------------------------------------------------------
     include_industry_groups: bool = True
@@ -163,6 +164,7 @@ SETTING_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("flag_max_retrace_pct", "Flag: max retracement of pole (%)"),
         ("flag_max_slope_pct", "Flag: max upward drift (% per bar)"),
         ("flag_volume_ratio_max", "Flag volume / pole volume (max)"),
+        ("flag_light_poke_keeps_flag", "Light-volume push above the flag keeps it Flagging"),
     ]),
     ("Sectors", [
         ("include_industry_groups", "Include industry-group ETFs"),
