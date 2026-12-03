@@ -1,6 +1,6 @@
 # Pressure Point Scanner
 
-A desktop app for Windows, macOS and Linux. It scans US stocks for **pressure points**: price zones where pent-up supply has been absorbed by persistent institutional buying. The same scan also finds **bull flags**, so you can see how often the two patterns line up. It also ranks **sector leadership** over 1D, 1W, 2W, 3W, 1M and 2M.
+A desktop app for Windows, macOS and Linux. It scans US stocks for **pressure points**: price zones where pent-up supply has been absorbed by persistent institutional buying. The same scan also finds **bull flags**, so you can see how often the two patterns line up. It ranks **sector leadership** over 1D, 1W, 2W, 3W, 1M and 2M, and a **Confluence** tab keeps only the setups that sit in the leading sectors.
 
 > Educational tool, not investment advice. It uses free public data, which may be delayed or incomplete.
 
@@ -85,6 +85,20 @@ Click **Refresh Sector Leadership** to load:
 * **Setups**: how many pressure points the last scan found in each sector.
 * A top-15 ranking chart, and relative-strength lines vs SPY. Ctrl/⌘-click rows to compare them.
 
+### Confluence
+Click **Find Confluence** to run the stock scan and the sector ranking together. The tab keeps only the pressure points and bull flags whose GICS sector is in the **top N** of the 11 SPDR sectors (default 3; rank by the composite score or by any single timeframe). Cards across the top show each leading sector's score, rotation and how many setups it holds.
+
+Each stock gets a **confluence score** (0–100):
+
+| Part | Points |
+|---|---|
+| Pattern | 40: the better of PSI and flag score (30), plus 10 if it is both a pressure point and a bull flag |
+| Sector strength | 30: the sector's leadership score |
+| Relative strength | 15: the stock's RS rating |
+| Sector momentum | 15: sector rotating up (7.5) and sector ETF above its 21 EMA (7.5) |
+
+Click a row for the chart (switch between the pressure-point and bull-flag view when it is both), the score breakdown, a checklist, and trade levels taken from the actionable pattern (pressure point first). **Show** filters to actionable setups or to stocks in both patterns. Industry-group ETFs aren't used here, because stocks are matched by GICS sector; watchlist tickers need a sector after the comma (`NVDA, Information Technology`).
+
 ### Settings
 Every threshold in the model can be changed here. You can also change your SEC identity and edit your watchlist (one ticker per line, with an optional `, Sector`). Settings, the cache and a log file (`app.log`) are stored in `%USERPROFILE%\.pressure_point_scanner\` (`~/.pressure_point_scanner/` on macOS/Linux).
 
@@ -145,6 +159,7 @@ pps/scoring.py         P.S.I. gauge
 pps/scanner.py         RS ranking + scan orchestration
 pps/footprint.py       SEC Form 4, options activity, FINRA off-exchange
 pps/sectors.py         sector / industry ETF leadership
+pps/confluence.py      setups in the leading sectors + confluence score
 pps/data.py            price download + cache
 pps/universe.py        index constituents + watchlist
 pps/ui/                PySide6 desktop interface

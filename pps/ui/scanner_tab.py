@@ -221,6 +221,9 @@ class ScannerTab(QWidget):
         return w
 
     # ------------------------------------------------------------------
+    def set_busy(self, busy: bool):
+        self._busy(busy)
+
     def _busy(self, busy: bool):
         self.btn_scan.setEnabled(not busy)
         self.btn_deep.setEnabled(not busy and bool(self.state.setups))
@@ -240,6 +243,10 @@ class ScannerTab(QWidget):
             self.status.setText("Cancelling…")
 
     def start_scan(self):
+        self._run(self.scan_job(), self._scan_done)
+
+    def scan_job(self):
+        """The scan as a background job ``fn(progress, cancelled)``; reused by the Confluence tab."""
         s = self.state.settings
         name = self.universe.currentText()
         demo = self.state.demo
@@ -264,7 +271,7 @@ class ScannerTab(QWidget):
                            f"in {len(prices)} symbols")
             return prices, sectors, setups, flags
 
-        self._run(job, self._scan_done)
+        return job
 
     def _run(self, job, on_done):
         self._busy(True)

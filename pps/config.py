@@ -7,7 +7,7 @@ from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 
 APP_NAME = "Pressure Point Scanner"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 APP_DIR = Path.home() / ".pressure_point_scanner"
 CACHE_DIR = APP_DIR / "cache"
 SETTINGS_FILE = APP_DIR / "settings.json"
@@ -86,6 +86,7 @@ class ScanSettings:
     # ---- Sectors ------------------------------------------------------------
     include_industry_groups: bool = True
     benchmark: str = "SPY"
+    confluence_top_sectors: int = 3  # Confluence tab: setups in the top N SPDR sectors
 
     @classmethod
     def load(cls) -> "ScanSettings":
@@ -166,5 +167,6 @@ SETTING_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Sectors", [
         ("include_industry_groups", "Include industry-group ETFs"),
         ("benchmark", "Benchmark ETF"),
+        ("confluence_top_sectors", "Confluence: leading sectors to include"),
     ]),
 ]

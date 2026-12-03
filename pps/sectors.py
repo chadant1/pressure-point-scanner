@@ -29,6 +29,34 @@ GICS_TO_ETF = {
 }
 
 
+_SECTOR_ALIASES = {k.lower(): v for k, v in GICS_TO_ETF.items()}
+_SECTOR_ALIASES.update({v.lower(): k for k, v in SECTOR_ETFS.items()})
+_SECTOR_ALIASES.update({k.lower(): k for k in SECTOR_ETFS})
+_SECTOR_ALIASES.update({"tech": "XLK", "information technology": "XLK", "healthcare": "XLV",
+                        "communications": "XLC", "telecommunication services": "XLC",
+                        "consumer cyclical": "XLY", "consumer defensive": "XLP", "basic materials": "XLB",
+                        "financial services": "XLF", "financial": "XLF", "realestate": "XLRE"})
+
+
+def sector_etf(sector: str) -> str | None:
+    """SPDR sector ETF for a stock's sector name (GICS, Yahoo-style or the ETF symbol); None if unknown."""
+    return _SECTOR_ALIASES.get((sector or "").strip().lower())
+
+
+def sector_ranking(tab: pd.DataFrame | None, by: str = "Score") -> pd.DataFrame:
+    """The 11 SPDR sectors only, best first, with a 1-based ``SectorRank``.
+
+    ``by`` is "Score" (composite) or a timeframe label such as "1M"."""
+    if tab is None or tab.empty:
+        return pd.DataFrame()
+    sec = tab[tab["Group"] == "Sector"].copy()
+    if by not in sec.columns:
+        by = "Score"
+    sec = sec.sort_values(by, ascending=False).reset_index(drop=True)
+    sec["SectorRank"] = np.arange(1, len(sec) + 1)
+    return sec
+
+
 def etf_universe(include_industries: bool) -> dict[str, tuple[str, str]]:
     """{etf: (name, group)}"""
     out = {k: (v, "Sector") for k, v in SECTOR_ETFS.items()}
