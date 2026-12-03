@@ -279,6 +279,11 @@ class StockChart(QWidget):
             j = f.breakout_idx
             self.price.plot([j], [l[j] * 0.985], pen=None, symbol="t1", symbolSize=14,
                             symbolBrush=theme.ACCENT, symbolPen=None)
+        if f.false_breakout_idx is not None:
+            j = f.false_breakout_idx
+            self.price.plot([j], [h[j] * 1.012], pen=None, symbol="x", symbolSize=11,
+                            symbolBrush=theme.AMBER, symbolPen=pg.mkPen(theme.AMBER, width=1.5))
+            _label(self.price, j, h[j] * 1.012, "false breakout", theme.AMBER, anchor=(0.5, 1.3))
         pad = (yhi - ylo) * 0.08
         self.price.setXRange(s0 - 1, right, padding=0)
         self.price.setYRange(ylo - pad, yhi + pad * 1.6, padding=0)

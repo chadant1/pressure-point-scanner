@@ -132,20 +132,33 @@ def _weekly_breakdown(df: pd.DataFrame, start: int, end: int, ema_arr: np.ndarra
 # core detection at a given "as-of" bar
 # ---------------------------------------------------------------------------
 
-def _detect_base(df: pd.DataFrame, b: int, s: ScanSettings, ticker: str) -> tuple[Setup | None, str]:
+def _detect_base(df: pd.DataFrame, b: int, s: ScanSettings, ticker: str,
+                 trace: list | None = None) -> tuple[Setup | None, str]:
+    """Detect a base as of bar ``b``. If ``trace`` is a list, each rule appends (passed, rule, detail)."""
+    tr = trace if trace is not None else []
+
+    def fail(rule: str, why: str, detail: str = ""):
+        tr.append((False, rule, detail or why))
+        return None, why
+
+    def ok(rule: str, detail: str):
+        tr.append((True, rule, detail))
     high = df["High"].to_numpy(float)[: b + 1]
     low = df["Low"].to_numpy(float)[: b + 1]
     close = df["Close"].to_numpy(float)[: b + 1]
     vol = df["Volume"].to_numpy(float)[: b + 1]
     n = len(close)
     if n < 60:
-        return None, "not enough history"
+        return fail("History", "not enough history", f"{n} bars; needs at least 60")
 
     avg50 = float(np.mean(vol[-50:])) or 1.0
+    dv = float(np.mean(close[-50:] * vol[-50:])) / 1e6
     if close[-1] < s.min_price:
-        return None, "price below minimum"
-    if np.mean(close[-50:] * vol[-50:]) < s.min_avg_dollar_volume_m * 1e6:
-        return None, "illiquid"
+        return fail("Price & liquidity", "price below minimum", f"price {close[-1]:.2f} is under the ${s.min_price:g} minimum")
+    if dv < s.min_avg_dollar_volume_m:
+        return fail("Price & liquidity", "illiquid",
+                    f"50-day average ${dv:.1f}M a day is under the ${s.min_avg_dollar_volume_m:g}M minimum")
+    ok("Price & liquidity", f"price {close[-1]:.2f} · ${dv:.0f}M a day")
 
     # ---- 2. ceiling / base start -----------------------------------------
     W = min(s.max_base_days, n - 1)
@@ -154,27 +167,37 @@ def _detect_base(df: pd.DataFrame, b: int, s: ScanSettings, ticker: str) -> tupl
     zone_lo = hh * (1 - s.ceiling_zone_pct / 100)
     p0 = n - W + int(np.argmax(win_hi >= zone_lo))
     base_len = n - p0
+    ceil_txt = (f"ceiling {float(high[p0:].max()):.2f} (highest high of the last {W} bars is {hh:.2f} on "
+                f"{df.index[n - W + int(np.argmax(win_hi))]:%b %d}); base started {df.index[p0]:%b %d}, {base_len} bars ago")
     if base_len < s.min_base_days:
-        return None, "base too short"
+        return fail("Ceiling / base", "base too short", f"{ceil_txt}; needs at least {s.min_base_days} bars")
     ceiling = float(high[p0:].max())
     N = max(2, s.tight_range_days)
     if base_len > N and high[-N:].max() > high[p0:n - N].max() * (1 + s.buy_buffer_pct / 100):
-        return None, "already broke out of the base"
+        return fail("Ceiling / base", "already broke out of the base",
+                    f"{ceil_txt}; the last {N} bars already traded above the earlier base high "
+                    f"{high[p0:n - N].max():.2f}, and no valid base existed just before that breakout")
+    ok("Ceiling / base", ceil_txt)
 
     # ---- 1. impulse into the base ------------------------------------------
     seg0 = max(0, p0 - s.impulse_max_days)
     if p0 - seg0 < 3:
-        return None, "no room for impulse"
+        return fail("Impulse", "no room for impulse", "the base starts too close to the start of the data")
     i0 = seg0 + int(np.argmin(low[seg0:p0 + 1]))
     impulse_hi = float(high[i0:p0 + 1].max())
     impulse_pct = (impulse_hi / low[i0] - 1) * 100
     if impulse_pct < s.min_impulse_pct:
-        return None, f"impulse only {impulse_pct:.0f}%"
+        return fail("Impulse", f"impulse only {impulse_pct:.0f}%",
+                    f"advance into the base was +{impulse_pct:.0f}% ({low[i0]:.2f} on {df.index[i0]:%b %d} → "
+                    f"{impulse_hi:.2f}); needs at least +{s.min_impulse_pct:g}% within {s.impulse_max_days} bars")
     pre = vol[max(0, i0 - 50): i0]
     pre_avg = float(np.mean(pre)) if len(pre) >= 10 else avg50
     imp_vol_ratio = float(np.mean(vol[i0:p0 + 1])) / (pre_avg or 1.0)
     if s.impulse_volume_mult > 0 and imp_vol_ratio < s.impulse_volume_mult:
-        return None, f"impulse volume only {imp_vol_ratio:.2f}x"
+        return fail("Impulse", f"impulse volume only {imp_vol_ratio:.2f}x",
+                    f"+{impulse_pct:.0f}% advance, but on {imp_vol_ratio:.2f}x average volume; "
+                    f"needs {s.impulse_volume_mult:g}x")
+    ok("Impulse", f"+{impulse_pct:.0f}% on {imp_vol_ratio:.2f}x volume")
 
     # ---- 3. pullbacks inside the base ---------------------------------------
     piv = zigzag(high[i0:], low[i0:], s.swing_pct)
@@ -209,27 +232,37 @@ def _detect_base(df: pd.DataFrame, b: int, s: ScanSettings, ticker: str) -> tupl
         cs.append(tight)
 
     if len(cs) < s.min_contractions:
-        return None, f"only {len(cs)} pullback(s)"
+        return fail("Shallowing pullbacks", f"only {len(cs)} pullback(s)",
+                    f"found {len(cs)} pullback(s) from the ceiling; needs at least {s.min_contractions}")
     if n - cs[0].hi_idx < s.min_base_days:
-        return None, "tightening sequence too short"
+        return fail("Shallowing pullbacks", "tightening sequence too short",
+                    f"the pullback sequence spans {n - cs[0].hi_idx} bars; needs {s.min_base_days}")
     for c in cs:
         seg = vol[c.hi_idx: c.lo_idx + 1]
         c.avg_volume = float(seg.mean()) if len(seg) else 0.0
 
     depths = [c.depth_pct for c in cs]
+    dtxt = " → ".join(f"{d:.1f}%" for d in depths)
     if depths[0] > s.max_first_pullback_pct:
-        return None, f"first pullback {depths[0]:.0f}% too deep"
+        return fail("Shallowing pullbacks", f"first pullback {depths[0]:.0f}% too deep",
+                    f"pullbacks {dtxt}; the first may be at most {s.max_first_pullback_pct:g}%")
     if depths[-1] > s.max_final_pullback_pct:
-        return None, f"final pullback {depths[-1]:.1f}% not tight"
+        return fail("Shallowing pullbacks", f"final pullback {depths[-1]:.1f}% not tight",
+                    f"pullbacks {dtxt}; the last may be at most {s.max_final_pullback_pct:g}%")
     for a, b2 in zip(depths, depths[1:]):
         if b2 > a * s.contraction_slack:
-            return None, "pullbacks not shallowing"
+            return fail("Shallowing pullbacks", "pullbacks not shallowing",
+                        f"pullbacks {dtxt}; each may be at most {s.contraction_slack:g}x the one before")
     if depths[-1] > min(depths[:-1]) or depths[-1] > depths[0] * 0.75:
-        return None, "final pullback not the tightest"
+        return fail("Shallowing pullbacks", "final pullback not the tightest",
+                    f"pullbacks {dtxt}; the last must be the shallowest and at most 75% of the first")
+    ok("Shallowing pullbacks", dtxt)
 
     touches = sum(1 for c in cs if c.high >= ceiling * (1 - s.ceiling_zone_pct / 100))
     if s.min_ceiling_touches and touches < s.min_ceiling_touches:
-        return None, f"only {touches} ceiling test(s)"
+        return fail("Ceiling tests", f"only {touches} ceiling test(s)",
+                    f"{touches} test(s) of the ceiling; needs {s.min_ceiling_touches}")
+    ok("Ceiling tests", f"{touches} tests of {ceiling:.2f}")
 
     # ---- 4. volume + trend confirmation ------------------------------------
     final = cs[-1]
@@ -252,17 +285,22 @@ def _detect_base(df: pd.DataFrame, b: int, s: ScanSettings, ticker: str) -> tupl
 
     bad_week = _weekly_breakdown(df, p0, b, ema(df["Close"].to_numpy(float), s.ema_period), s)
     if bad_week:
-        return None, "invalidated: " + bad_week
+        return fail("No weekly breakdown", "invalidated: " + bad_week, bad_week)
+    ok("No weekly breakdown", f"no high-volume weekly drop through the {s.ema_period} EMA")
 
     # ---- 5. execution -------------------------------------------------------
     trigger = ceiling * (1 + s.buy_buffer_pct / 100)
     stop = final.low * (1 - s.stop_buffer_pct / 100)
     risk_pct = (trigger - stop) / trigger * 100
     if risk_pct > s.max_risk_pct:
-        return None, f"stop distance {risk_pct:.1f}% too wide"
+        return fail("Stop distance", f"stop distance {risk_pct:.1f}% too wide",
+                    f"trigger {trigger:.2f}, stop {stop:.2f}: {risk_pct:.1f}% risk; at most {s.max_risk_pct:g}%")
+    ok("Stop distance", f"{risk_pct:.1f}% (trigger {trigger:.2f}, stop {stop:.2f})")
     dist = (trigger / close[-1] - 1) * 100
     if dist > s.max_dist_to_pivot_pct:
-        return None, f"{dist:.1f}% below trigger"
+        return fail("Near the trigger", f"{dist:.1f}% below trigger",
+                    f"price is {dist:.1f}% under the trigger {trigger:.2f}; listed within {s.max_dist_to_pivot_pct:g}%")
+    ok("Near the trigger", f"{dist:+.1f}% to the trigger {trigger:.2f}")
     r = trigger - stop
     targets = [trigger + k * r for k in (2, 3, 5)]
     shares = int((s.account_size * s.risk_per_trade_pct / 100) / r) if r > 0 else 0
@@ -289,12 +327,14 @@ def _detect_base(df: pd.DataFrame, b: int, s: ScanSettings, ticker: str) -> tupl
     ), "ok"
 
 
-def detect(df: pd.DataFrame, s: ScanSettings, ticker: str = "") -> tuple[Setup | None, str]:
+def detect(df: pd.DataFrame, s: ScanSettings, ticker: str = "", trace: list | None = None) -> tuple[Setup | None, str]:
     """Detect a pressure point as of the last bar, including breakouts from a
     valid base within the last few sessions."""
     df = df.dropna(subset=["Open", "High", "Low", "Close"])
     e = len(df) - 1
     if e < 60:
+        if trace is not None:
+            trace.append((False, "History", f"{e + 1} bars; needs at least 60"))
         return None, "not enough history"
     close = df["Close"].to_numpy(float)
     high = df["High"].to_numpy(float)
@@ -332,6 +372,10 @@ def detect(df: pd.DataFrame, s: ScanSettings, ticker: str = "") -> tuple[Setup |
             st.notes.append(f"Breakout volume only {st.breakout_vol_ratio:.1f}x avg (want {s.breakout_volume_mult:.1f}x)")
         else:
             st.notes.append(f"Breakout on {st.breakout_vol_ratio:.1f}x avg volume ✓")
+        if trace is not None:
+            _detect_base(df, b, s, ticker, trace)
+            trace.append((True, "Breakout", f"cleared the trigger {st.buy_trigger:.2f} on "
+                                            f"{df.index[j]:%b %d} ({st.breakout_vol_ratio:.1f}x volume): {st.stage}"))
         return st, "ok"
 
-    return _detect_base(df, e, s, ticker)
+    return _detect_base(df, e, s, ticker, trace)

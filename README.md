@@ -72,6 +72,8 @@ The same scan (either tab's Scan button) looks for bull flags in the chosen univ
 * **Flag**: 3–20 bars that drift sideways or down, give back no more than 50% of the pole, and trade on lighter volume than the pole (≤ 0.9×).
 * **Plan**: trigger just above the flag high, stop just under the flag low, and a measured-move target of trigger + pole height.
 
+A push above the flag on light volume (below the breakout-volume setting, 1.5× by default) that closes back inside the flag is treated as a **false breakout**: the stock stays **Flagging**, the flag widens to include the push, the trigger moves above the push's high, and the chart marks the push. A breakout on strong volume that closes back inside, or any close below the flag low, is **Failed**. Turn this off with **Settings → Bull flags → Light-volume push above the flag keeps it Flagging**.
+
 The strip at the top compares the two patterns: how many flags are also pressure points, how many pressure points are flagging, **Overlap vs chance** (share of pressure points that are flagging ÷ share of all scanned stocks that are flagging; 1.0x means no relationship), and median ADR% for flags, pressure points and the whole universe. The **Pressure Pt** column shows the stage and PSI when a flag is also a pressure point, and **Only pressure points too** filters to the overlap. Every threshold is under **Settings → Bull flags**.
 
 ### Sector Leaders
@@ -98,6 +100,17 @@ Each stock gets a **confluence score** (0–100):
 | Sector momentum | 15: sector rotating up (7.5) and sector ETF above its 21 EMA (7.5) |
 
 Click a row for the chart (switch between the pressure-point and bull-flag view when it is both), the score breakdown, a checklist, and trade levels taken from the actionable pattern (pressure point first). **Show** filters to actionable setups or to stocks in both patterns. Industry-group ETFs aren't used here, because stocks are matched by GICS sector; watchlist tickers need a sector after the comma (`NVDA, Information Technology`).
+
+### Explain a ticker
+Type a symbol in the **Explain a ticker** box at the top right and press Enter. A window shows:
+
+* which index lists and whether your watchlist hold it, and whether the last scan included it;
+* price, dollar volume, ADR%, RS and sector;
+* every pressure-point rule and every bull-flag rule in order, with ✓ for each one it passes, ✗ for the first one that stops it, and the actual numbers next to the threshold;
+* where its sector ranks and whether it would make the Confluence tab;
+* its chart, with the pattern drawn on if one was found.
+
+Symbols outside the last scan are downloaded on the spot.
 
 ### Settings
 Every threshold in the model can be changed here. You can also change your SEC identity and edit your watchlist (one ticker per line, with an optional `, Sector`). Settings, the cache and a log file (`app.log`) are stored in `%USERPROFILE%\.pressure_point_scanner\` (`~/.pressure_point_scanner/` on macOS/Linux).
@@ -160,6 +173,7 @@ pps/scanner.py         RS ranking + scan orchestration
 pps/footprint.py       SEC Form 4, options activity, FINRA off-exchange
 pps/sectors.py         sector / industry ETF leadership
 pps/confluence.py      setups in the leading sectors + confluence score
+pps/explain.py         rule-by-rule explanation for one ticker
 pps/data.py            price download + cache
 pps/universe.py        index constituents + watchlist
 pps/ui/                PySide6 desktop interface

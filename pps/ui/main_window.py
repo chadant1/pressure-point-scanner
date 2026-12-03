@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QTabWidget, QTextBrowser, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QTabWidget, QTextBrowser,
+                               QVBoxLayout, QWidget)
 
 from PySide6.QtGui import QIcon
 
 from ..config import APP_NAME, APP_VERSION, resource_path
 from . import theme
 from .confluence_tab import ConfluenceTab
+from .explain_dialog import ExplainDialog
 from .flag_tab import FlagTab
 from .scanner_tab import ScannerTab
 from .sector_tab import SectorTab
@@ -58,6 +60,10 @@ distance in ADRs: a stop of 1 ADR or less is tight for that stock, one of 2+ ADR
 least average volume), then a <b>flag</b> of 3–20 bars that drifts sideways or down, gives back no more than half the
 pole, and trades on lighter volume than the pole. The trigger is just above the flag high, the stop just under the flag
 low, and the <b>measured move</b> target is the trigger plus the pole's height.</p>
+<p>A push above the flag on light volume (under the breakout-volume setting, 1.5× by default) that closes back
+inside the flag doesn't count as a failure: the stock stays <b>Flagging</b>, the flag widens to include the push, and the
+trigger moves above the push's high. A breakout on strong volume that closes back inside, or any close below the flag low,
+is <b>Failed</b>. Turn this off under Settings → Bull flags.</p>
 <p>The strip at the top of the tab compares the two patterns: how many flags are also pressure points, how many pressure
 points are flagging, and <b>Overlap vs chance</b>, which divides the share of pressure points that are flagging by the
 share of all scanned stocks that are flagging. 1.0x means no relationship; well above 1 means the patterns tend to show up
@@ -71,6 +77,11 @@ sector leadership 30 · the stock's RS 15 · sector momentum 15 (sector rotating
 Trade levels come from the actionable pattern, the pressure point first.</p>
 <p class='m'>Stocks are matched to sectors by their GICS sector, so industry-group ETFs (semis, biotech…) are not used
 here. Watchlist tickers need a sector after the comma (e.g. <code>NVDA, Information Technology</code>).</p>
+<h3>Explain a ticker</h3>
+<p>Type any symbol in the <b>Explain a ticker</b> box at the top right. It shows which index lists (and your watchlist)
+hold it, then runs the pressure-point and bull-flag rules on it one by one: ✓ for each rule it passes and ✗ for the first
+one that stops it, with the actual numbers and the threshold. It also shows where its sector ranks and whether it would
+make the Confluence tab.</p>
 <h3>Sector Leaders</h3>
 <p>Returns for the 11 SPDR sector ETFs (plus optional industry-group ETFs) over 1D, 1W, 2W, 3W, 1M and 2M, shown
 absolute or relative to SPY. <b>Score</b> is the weighted average rank across all six timeframes. <b>Rotation</b> compares
@@ -104,6 +115,16 @@ class MainWindow(QMainWindow):
         logo.setStyleSheet("background:transparent;border:none")
         hl.addWidget(logo)
         hl.addStretch(1)
+        self.explain_box = QLineEdit()
+        self.explain_box.setPlaceholderText("Explain a ticker…")
+        self.explain_box.setToolTip("Type a symbol to see which universes hold it and which scan rules it passes or fails")
+        self.explain_box.setFixedWidth(170)
+        self.explain_box.returnPressed.connect(self.explain_ticker)
+        hl.addWidget(self.explain_box)
+        b = QPushButton("Explain")
+        b.clicked.connect(self.explain_ticker)
+        hl.addWidget(b)
+        hl.addSpacing(16)
         ver = QLabel(f"v{APP_VERSION}")
         ver.setStyleSheet(f"color:{theme.MUTED};background:transparent;border:none")
         if state.demo:
@@ -183,3 +204,9 @@ class MainWindow(QMainWindow):
         self.scanner.worker = w  # so the Pressure Points tab's Cancel button works too
         self._conf_worker = w
         w.start()
+
+    def explain_ticker(self):
+        t = self.explain_box.text().strip().upper()
+        if not t:
+            return
+        ExplainDialog(self.state, t, self.confluence.top_n.value(), self).show()
