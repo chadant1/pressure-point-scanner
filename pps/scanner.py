@@ -5,7 +5,8 @@ import numpy as np
 import pandas as pd
 
 from .config import ScanSettings
-from .indicators import weighted_rs_return
+from .flag import Flag, detect_flag
+from .indicators import adr_pct, weighted_rs_return
 from .pattern import Setup, detect
 from .scoring import score
 
@@ -20,9 +21,13 @@ def rs_ratings(prices: dict[str, pd.DataFrame]) -> dict[str, float]:
     return r.round(0).to_dict()
 
 
+def adr_of(df: pd.DataFrame, period: int = 20) -> float:
+    return adr_pct(df["High"].to_numpy(float), df["Low"].to_numpy(float), period)
+
+
 def scan(prices: dict[str, pd.DataFrame], sectors: dict[str, str], s: ScanSettings,
-         progress=None, cancelled=lambda: False) -> list[Setup]:
-    rs = rs_ratings(prices)
+         progress=None, cancelled=lambda: False, rs: dict[str, float] | None = None) -> list[Setup]:
+    rs = rs if rs is not None else rs_ratings(prices)
     out: list[Setup] = []
     items = list(prices.items())
     for i, (t, df) in enumerate(items):
@@ -38,6 +43,7 @@ def scan(prices: dict[str, pd.DataFrame], sectors: dict[str, str], s: ScanSettin
             continue
         st.sector = sectors.get(t, "")
         st.rs_rating = float(rs.get(t, 0))
+        st.adr_pct = adr_of(df, s.adr_period)
         score(st, s)
         out.append(st)
     if progress:
@@ -45,6 +51,49 @@ def scan(prices: dict[str, pd.DataFrame], sectors: dict[str, str], s: ScanSettin
     order = {"Breakout": 0, "Coiled": 1, "Forming": 2, "Extended": 3, "Failed": 4}
     out.sort(key=lambda x: (-x.psi, order.get(x.stage, 9)))
     return out
+
+
+def scan_flags(prices: dict[str, pd.DataFrame], sectors: dict[str, str], s: ScanSettings,
+               progress=None, cancelled=lambda: False, rs: dict[str, float] | None = None) -> list[Flag]:
+    rs = rs if rs is not None else rs_ratings(prices)
+    out: list[Flag] = []
+    items = list(prices.items())
+    for i, (t, df) in enumerate(items):
+        if cancelled():
+            break
+        if progress and i % 25 == 0:
+            progress(i, len(items), f"Looking for bull flags: {t}…")
+        try:
+            f = detect_flag(df, s, t)
+        except Exception:
+            f = None
+        if f is None:
+            continue
+        f.sector = sectors.get(t, "")
+        f.rs_rating = float(rs.get(t, 0))
+        f.adr_pct = adr_of(df, s.adr_period)
+        out.append(f)
+    order = {"Breakout": 0, "Flagging": 1, "Failed": 2}
+    out.sort(key=lambda x: (order.get(x.stage, 9), -x.score))
+    return out
+
+
+def flags_to_frame(flags: list[Flag], setups: list[Setup] | None = None) -> pd.DataFrame:
+    pp = {x.ticker: x for x in (setups or [])}
+    rows = []
+    for f in flags:
+        p = pp.get(f.ticker)
+        rows.append({
+            "Ticker": f.ticker, "Sector": f.sector, "Stage": f.stage, "Flag Score": f.score,
+            "Price": round(f.price, 2), "Buy Trigger": round(f.buy_trigger, 2), "Stop": round(f.stop, 2),
+            "Risk %": round(f.risk_pct, 2), "To Trigger %": round(f.dist_to_trigger_pct, 2),
+            "Target": round(f.target, 2), "Pole %": round(f.pole_pct, 1), "Pole Bars": f.pole_bars,
+            "Flag Bars": f.flag_bars, "Retrace %": round(f.retrace_pct, 1),
+            "Flag Vol / Pole Vol": round(f.flag_vol_ratio, 2), "ADR %": round(f.adr_pct, 2),
+            "RS": f.rs_rating, "Pressure Point": f"{p.stage} (PSI {p.psi:.0f})" if p else "",
+            "Notes": "; ".join(f.notes),
+        })
+    return pd.DataFrame(rows)
 
 
 def setups_to_frame(setups: list[Setup]) -> pd.DataFrame:
@@ -57,6 +106,7 @@ def setups_to_frame(setups: list[Setup]) -> pd.DataFrame:
             "Stop": round(x.stop, 2), "Risk %": round(x.risk_pct, 2), "To Trigger %": round(x.dist_to_trigger_pct, 2),
             "Pullbacks": x.depths_text, "Base Days": x.base_len, "Impulse %": round(x.impulse_pct, 1),
             "Vol Dry-up": round(x.dryup_ratio, 2), "RS": x.rs_rating,
+            "ADR %": round(x.adr_pct, 2) if x.adr_pct == x.adr_pct else "",
             "Target 2R": round(x.targets[0], 2), "Target 3R": round(x.targets[1], 2), "Target 5R": round(x.targets[2], 2),
             "Shares": x.shares, "Insider Buys": fp.get("insider_buys", ""),
             "Unusual Calls": fp.get("unusual_calls", ""),

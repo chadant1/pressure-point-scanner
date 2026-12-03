@@ -13,6 +13,7 @@ RED = "#f0524f"
 AMBER = "#f2a93b"
 PURPLE = "#a78bfa"
 
+FLAG_COLORS = {"Flagging": AMBER, "Breakout": ACCENT, "Failed": RED}
 STAGE_COLORS = {"Coiled": GREEN, "Breakout": ACCENT, "Forming": AMBER, "Extended": PURPLE, "Failed": RED}
 
 QSS = f"""

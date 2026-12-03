@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 from ..config import ScanSettings
+from ..flag import Flag
 from ..pattern import Setup
 
 
@@ -16,5 +17,6 @@ class AppState:
     prices: dict[str, pd.DataFrame] = field(default_factory=dict)
     sectors: dict[str, str] = field(default_factory=dict)
     setups: list[Setup] = field(default_factory=list)
+    flags: list[Flag] = field(default_factory=list)
     etf_prices: dict[str, pd.DataFrame] = field(default_factory=dict)
     sector_table: pd.DataFrame | None = None

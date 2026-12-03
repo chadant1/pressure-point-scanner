@@ -72,6 +72,7 @@ class Setup:
     # filled in later by scoring / footprint / sector stages
     sector: str = ""
     rs_rating: float = 0.0
+    adr_pct: float = float("nan")
     footprint: dict = field(default_factory=dict)
     components: dict = field(default_factory=dict)
     psi: float = 0.0

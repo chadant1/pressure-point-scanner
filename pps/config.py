@@ -7,7 +7,7 @@ from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 
 APP_NAME = "Pressure Point Scanner"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 APP_DIR = Path.home() / ".pressure_point_scanner"
 CACHE_DIR = APP_DIR / "cache"
 SETTINGS_FILE = APP_DIR / "settings.json"
@@ -27,6 +27,7 @@ class ScanSettings:
     min_price: float = 10.0
     min_avg_dollar_volume_m: float = 20.0  # 50-day avg $ volume, millions
     history_days: int = 400  # calendar days of daily history to download
+    adr_period: int = 20  # bars used for ADR% (average daily range)
 
     # ---- 1. Initial impulse -------------------------------------------------
     min_impulse_pct: float = 20.0  # low-to-high advance into the base
@@ -71,6 +72,17 @@ class ScanSettings:
     darkpool_days: int = 20
     footprint_top_n: int = 40  # deep-check only the top N setups
 
+    # ---- Bull flags -----------------------------------------------------------
+    flag_min_pole_pct: float = 15.0  # low-to-high advance of the flagpole
+    flag_min_pole_bars: int = 3
+    flag_max_pole_bars: int = 20
+    flag_pole_volume_mult: float = 1.0  # avg vol during the pole vs prior 50-day avg
+    flag_min_bars: int = 3  # length of the flag (consolidation after the pole top)
+    flag_max_bars: int = 20
+    flag_max_retrace_pct: float = 50.0  # flag low may give back at most this % of the pole
+    flag_max_slope_pct: float = 0.3  # flag closes may rise at most this % per bar (flags drift flat/down)
+    flag_volume_ratio_max: float = 0.9  # flag avg volume / pole avg volume
+
     # ---- Sectors ------------------------------------------------------------
     include_industry_groups: bool = True
     benchmark: str = "SPY"
@@ -95,6 +107,7 @@ SETTING_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("min_price", "Minimum price ($)"),
         ("min_avg_dollar_volume_m", "Min 50-day avg $ volume (millions)"),
         ("history_days", "History to download (calendar days)"),
+        ("adr_period", "ADR% period (bars)"),
     ]),
     ("Initial impulse", [
         ("min_impulse_pct", "Minimum prior advance (%)"),
@@ -138,6 +151,17 @@ SETTING_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("options_max_dte", "Unusual option: max days to expiry"),
         ("darkpool_days", "Off-exchange lookback (trading days)"),
         ("footprint_top_n", "Deep-check top N setups"),
+    ]),
+    ("Bull flags", [
+        ("flag_min_pole_pct", "Minimum flagpole advance (%)"),
+        ("flag_min_pole_bars", "Flagpole: minimum bars"),
+        ("flag_max_pole_bars", "Flagpole: maximum bars"),
+        ("flag_pole_volume_mult", "Flagpole volume vs 50-day avg (x)"),
+        ("flag_min_bars", "Flag: minimum bars"),
+        ("flag_max_bars", "Flag: maximum bars"),
+        ("flag_max_retrace_pct", "Flag: max retracement of pole (%)"),
+        ("flag_max_slope_pct", "Flag: max upward drift (% per bar)"),
+        ("flag_volume_ratio_max", "Flag volume / pole volume (max)"),
     ]),
     ("Sectors", [
         ("include_industry_groups", "Include industry-group ETFs"),

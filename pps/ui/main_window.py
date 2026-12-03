@@ -7,6 +7,7 @@ from PySide6.QtGui import QIcon
 
 from ..config import APP_NAME, APP_VERSION, resource_path
 from . import theme
+from .flag_tab import FlagTab
 from .scanner_tab import ScannerTab
 from .sector_tab import SectorTab
 from .settings_tab import SettingsTab
@@ -46,6 +47,19 @@ Footprint points are only added after a Deep Check.</p>
 <b>Dark-pool proxy:</b> FINRA's daily off-exchange short-volume ratio. Readings ≥ 50% mean market makers are shorting
 to fill large buy orders (the same idea behind the DIX index).</p>
 <p class='m'>The SEC requires a name and email for Form 4 lookups. You're asked on first launch; change it under Settings → SEC identity.</p>
+<h3>ADR%</h3>
+<p><b>Average Daily Range %</b>: the average of (High ÷ Low − 1) over the last 20 bars (change the period in Settings).
+A stock with an ADR% of 5 typically travels about 5% from low to high in a day. The trade plan also shows the stop
+distance in ADRs: a stop of 1 ADR or less is tight for that stock, one of 2+ ADRs is wide.</p>
+<h3>Bull Flags</h3>
+<p>The same scan also looks for <b>bull flags</b>: a fast <b>flagpole</b> advance (default ≥ 15% in 3–20 bars, on at
+least average volume), then a <b>flag</b> of 3–20 bars that drifts sideways or down, gives back no more than half the
+pole, and trades on lighter volume than the pole. The trigger is just above the flag high, the stop just under the flag
+low, and the <b>measured move</b> target is the trigger plus the pole's height.</p>
+<p>The strip at the top of the tab compares the two patterns: how many flags are also pressure points, how many pressure
+points are flagging, and <b>Overlap vs chance</b>, which divides the share of pressure points that are flagging by the
+share of all scanned stocks that are flagging. 1.0x means no relationship; well above 1 means the patterns tend to show up
+together. With only a handful of either pattern, treat it as a hint rather than a result.</p>
 <h3>Sector Leaders</h3>
 <p>Returns for the 11 SPDR sector ETFs (plus optional industry-group ETFs) over 1D, 1W, 2W, 3W, 1M and 2M, shown
 absolute or relative to SPY. <b>Score</b> is the weighted average rank across all six timeframes. <b>Rotation</b> compares
@@ -90,6 +104,7 @@ class MainWindow(QMainWindow):
 
         self.tabs = QTabWidget()
         self.scanner = ScannerTab(state)
+        self.flags = FlagTab(state, [self.scanner.universe.itemText(i) for i in range(self.scanner.universe.count())])
         self.sectors = SectorTab(state)
         self.settings = SettingsTab(state)
         guide = QTextBrowser()
@@ -97,10 +112,17 @@ class MainWindow(QMainWindow):
         guide.setOpenExternalLinks(True)
         guide.setStyleSheet(f"background:{theme.BG};border:none;padding:18px 28px")
         self.tabs.addTab(self.scanner, "Pressure Points")
+        self.tabs.addTab(self.flags, "Bull Flags")
         self.tabs.addTab(self.sectors, "Sector Leaders")
         self.tabs.addTab(self.settings, "Settings")
         self.tabs.addTab(guide, "Guide")
         self.scanner.setups_changed.connect(self.sectors.render)
+        self.scanner.setups_changed.connect(self.flags.render)
+        self.scanner.busy_changed.connect(self.flags.set_busy)
+        self.scanner.progress_changed.connect(self.flags.on_progress)
+        self.scanner.universe.currentIndexChanged.connect(self.flags.set_universe_index)
+        self.flags.universe_changed.connect(self.scanner.universe.setCurrentIndex)
+        self.flags.scan_requested.connect(self.scanner.start_scan)
         v.addWidget(self.tabs, 1)
         self.setCentralWidget(central)
         self.statusBar().setStyleSheet(f"color:{theme.MUTED}")
