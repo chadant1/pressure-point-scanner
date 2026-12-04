@@ -1,6 +1,7 @@
-"""Ticker universes (index constituents from Wikipedia, cached weekly) + custom watchlist."""
+"""Ticker universes (index constituents from Wikipedia and iShares, cached weekly) + custom watchlist."""
 from __future__ import annotations
 
+import csv
 import io
 import json
 import time
@@ -18,11 +19,16 @@ SOURCES = {
     "S&P 600 SmallCap": "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies",
     "Nasdaq-100": "https://en.wikipedia.org/wiki/Nasdaq-100",
 }
+# Indexes Wikipedia doesn't list in full: taken from the holdings file of the iShares ETF that tracks them.
+ISHARES = {
+    "Russell 2000": "https://www.ishares.com/us/products/239710/ishares-russell-2000-etf/latest-holdings.csv",
+}
+INDEXES = list(SOURCES) + list(ISHARES)
 COMPOSITES = {
     "S&P 1500 (500+400+600)": ["S&P 500", "S&P 400 MidCap", "S&P 600 SmallCap"],
     "S&P 500 + Nasdaq-100": ["S&P 500", "Nasdaq-100"],
 }
-UNIVERSES = list(SOURCES) + list(COMPOSITES) + ["My Watchlist"]
+UNIVERSES = list(SOURCES) + list(ISHARES) + list(COMPOSITES) + ["My Watchlist"]
 
 # Used only if Wikipedia cannot be reached.
 FALLBACK = {
@@ -44,7 +50,45 @@ def _norm(sym: str) -> str:
     return str(sym).strip().upper().replace(".", "-")
 
 
+# iShares' sector names that differ from the GICS names the rest of the app uses
+_ISHARES_SECTORS = {"Communication": "Communication Services", "Information Tech": "Information Technology"}
+_SKIP_EXCHANGES = ("NO MARKET", "NON-NMS")
+
+
+def parse_ishares_holdings(text: str) -> dict[str, str]:
+    """{ticker: sector} from an iShares holdings CSV: listed equities only, class shares in Yahoo form (MOG A -> MOG-A)."""
+    lines = text.splitlines()
+    start = next((i for i, ln in enumerate(lines) if ln.lstrip('"').startswith("Ticker,") or ln.startswith('"Ticker"')),
+                 None)
+    if start is None:
+        raise RuntimeError("No holdings table in the iShares file")
+    out: dict[str, str] = {}
+    for row in csv.DictReader(io.StringIO("\n".join(lines[start:]))):
+        row = {str(k).strip(): (v or "").strip() for k, v in row.items() if k}
+        if row.get("Asset Class") != "Equity":
+            continue
+        if row.get("Exchange", "").upper().startswith(_SKIP_EXCHANGES):
+            continue
+        sym = row.get("Ticker", "").upper()
+        parts = sym.split()
+        if not parts or not parts[0].isalpha() or len(parts[0]) > 5:
+            continue
+        if len(parts) == 2 and parts[1].isalpha() and len(parts[1]) == 1:
+            sym = f"{parts[0]}-{parts[1]}"
+        elif len(parts) != 1:
+            continue
+        sec = row.get("Sector", "")
+        out[sym] = _ISHARES_SECTORS.get(sec, sec)
+    if len(out) < 100:
+        raise RuntimeError(f"Only {len(out)} stocks found in the iShares file")
+    return out
+
+
 def _fetch_index(name: str) -> dict[str, str]:
+    if name in ISHARES:
+        r = requests.get(ISHARES[name], headers=UA, timeout=30)
+        r.raise_for_status()
+        return parse_ishares_holdings(r.text)
     html = requests.get(SOURCES[name], headers=UA, timeout=20).text
     for tbl in pd.read_html(io.StringIO(html)):
         cols = {str(c).lower(): c for c in tbl.columns}
@@ -64,9 +108,12 @@ def load_index(name: str, max_age_days: float = 7) -> dict[str, str]:
         data = _fetch_index(name)
         f.write_text(json.dumps(data))
         return data
-    except Exception:
+    except Exception as e:
         if f.exists():
             return json.loads(f.read_text())
+        if name in ISHARES:  # the large-cap fallback list would be the wrong stocks entirely
+            raise RuntimeError(f"Couldn't download the {name} list from iShares ({e}). "
+                               f"Check your internet connection and try again.") from e
         return {t: sec for sec, ts in FALLBACK.items() for t in ts.split()}
 
 
