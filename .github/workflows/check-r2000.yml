@@ -1,0 +1,39 @@
+name: Check Russell 2000 universe
+on:
+  push:
+    branches: ["check/**"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install "pandas>=2.1" "numpy>=1.26" "yfinance>=0.2.50" "requests>=2.31" "lxml>=5.0"
+      - name: Load the list and download prices
+        run: |
+          python - <<'PY'
+          import collections, sys, time
+          sys.path.insert(0, ".")
+          from pps import universe, data
+          from pps.config import ScanSettings
+          from pps.sectors import sector_etf
+          t0 = time.time()
+          u = universe.load_index("Russell 2000")
+          print("stocks:", len(u), "in", round(time.time() - t0, 1), "s")
+          print("sectors:", dict(collections.Counter(u.values())))
+          print("unmapped sectors:", sorted({s for s in u.values() if sector_etf(s) is None}))
+          cls = sorted(t for t in u if "-" in t)
+          print("class shares:", cls)
+          t0 = time.time()
+          px = data.download(sorted(u), 400)
+          print("downloaded:", len(px), "of", len(u), "in", round(time.time() - t0), "s")
+          missing = sorted(set(u) - set(px))
+          print("no data:", len(missing), missing[:40])
+          print("class shares with data:", [t for t in cls if t in px])
+          s = ScanSettings()
+          ok = [t for t, df in px.items() if len(df) > 60 and df["Close"].iloc[-1] >= s.min_price
+                and (df["Close"].iloc[-50:] * df["Volume"].iloc[-50:]).mean() >= s.min_avg_dollar_volume_m * 1e6]
+          print("pass the default price & liquidity filters:", len(ok))
+          PY
