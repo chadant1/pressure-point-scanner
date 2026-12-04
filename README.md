@@ -38,7 +38,7 @@ On Windows, `run_windows.bat` does the same thing in a private Python environmen
 ## The tabs
 
 ### Pressure Points
-Pick a universe and click **Scan for Pressure Points**. The universes are S&P 500, S&P 400 MidCap, S&P 600 SmallCap, Nasdaq-100, S&P 1500, or your own watchlist. Downloaded prices are cached for 30 minutes; tick **Force refresh** to ignore the cache.
+Pick a universe and click **Scan for Pressure Points**. The universes are S&P 500, S&P 400 MidCap, S&P 600 SmallCap, Nasdaq-100, **Russell 2000**, S&P 1500, or your own watchlist. The Russell 2000 is about 1,950 stocks, so its first scan downloads for a minute or two; with the default price ($10) and liquidity ($20M a day) filters, roughly a third of them get scanned. Downloaded prices are cached for 30 minutes; tick **Force refresh** to ignore the cache.
 
 | Column | Meaning |
 |---|---|
@@ -166,6 +166,7 @@ Every threshold in the model can be changed here. You can also change your SEC i
 |---|---|---|
 | Daily OHLCV, option chains | Yahoo Finance via `yfinance` | Free; can be rate-limited on very large scans |
 | Index constituents and GICS sectors | Wikipedia lists | Cached for 7 days; a built-in list is used if Wikipedia can't be reached |
+| Russell 2000 constituents and sectors | iShares Russell 2000 ETF (IWM) holdings file | Cached for 7 days; listed equities only, class shares in Yahoo form (MOG-A). If it can't be downloaded and there's no cached copy, the scan stops with a message instead of substituting other stocks |
 | Form 4 insider transactions | SEC EDGAR | Uses the name and email you enter on first launch; requests are throttled under 10/s |
 | Off-exchange short volume | FINRA Reg SHO daily files | Posted by 6 pm ET each trading day |
 

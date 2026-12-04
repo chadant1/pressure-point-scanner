@@ -33,7 +33,7 @@ _SECTOR_ALIASES = {k.lower(): v for k, v in GICS_TO_ETF.items()}
 _SECTOR_ALIASES.update({v.lower(): k for k, v in SECTOR_ETFS.items()})
 _SECTOR_ALIASES.update({k.lower(): k for k in SECTOR_ETFS})
 _SECTOR_ALIASES.update({"tech": "XLK", "information technology": "XLK", "healthcare": "XLV",
-                        "communications": "XLC", "telecommunication services": "XLC",
+                        "communications": "XLC", "communication": "XLC", "telecommunication services": "XLC",
                         "consumer cyclical": "XLY", "consumer defensive": "XLP", "basic materials": "XLB",
                         "financial services": "XLF", "financial": "XLF", "realestate": "XLRE"})
 

@@ -101,6 +101,11 @@ sector leadership 30 · the stock's RS 15 · sector momentum 15 (sector rotating
 Trade levels come from the actionable pattern, the pressure point first.</p>
 <p class='m'>Stocks are matched to sectors by their GICS sector, so industry-group ETFs (semis, biotech…) are not used
 here. Watchlist tickers need a sector after the comma (e.g. <code>NVDA, Information Technology</code>).</p>
+<h3>Russell 2000</h3>
+<p>Pick <b>Russell 2000</b> in any Universe box. The list comes from the holdings file of iShares' Russell 2000 ETF (IWM),
+refreshed weekly, since Wikipedia doesn't publish the full membership. It's about 1,950 stocks, so the first scan downloads
+for a minute or two; later scans use the cache. Many of them trade under $10 or thinly, so with the default filters
+(Settings → minimum price $10, $20M a day) roughly a third get scanned. Lower those to include more small caps.</p>
 <h3>Explain a ticker</h3>
 <p>Type any symbol in the <b>Explain a ticker</b> box at the top right. It shows which index lists (and your watchlist)
 hold it, then runs the pressure-point and bull-flag rules on it one by one: ✓ for each rule it passes and ✗ for the first
