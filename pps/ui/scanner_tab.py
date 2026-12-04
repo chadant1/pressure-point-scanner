@@ -350,6 +350,8 @@ class ScannerTab(QWidget):
                 continue
             if x.psi < self.min_psi.value():
                 continue
+            if not self.state.adr_ok(x.adr_pct):
+                continue
             if q and q not in x.ticker and q not in x.sector.upper():
                 continue
             out.append(x)

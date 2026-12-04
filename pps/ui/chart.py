@@ -9,7 +9,10 @@ from PySide6.QtWidgets import QGraphicsRectItem, QVBoxLayout, QWidget
 
 from ..flag import Flag
 from ..patterns import Pattern
-from ..indicators import ema, sma
+import weakref
+
+from ..config import ScanSettings, chart_ma_lines
+from ..indicators import moving_average, sma
 from ..pattern import Setup
 from . import theme
 
@@ -66,6 +69,30 @@ class Candles(pg.GraphicsObject):
         return self._rect
 
 
+# The chart's moving-average lines, shared by every chart; set from Settings.
+_MA_LINES: list = chart_ma_lines(ScanSettings())
+_CHARTS: "weakref.WeakSet" = weakref.WeakSet()
+
+
+def set_ma_lines(s: ScanSettings) -> None:
+    """Apply the Settings' chart moving averages and redraw every chart that's showing something."""
+    global _MA_LINES
+    _MA_LINES = chart_ma_lines(s)
+    for ch in list(_CHARTS):
+        ch.redraw()
+
+
+def ma_legend_html() -> str:
+    parts = []
+    for i, line in enumerate(_MA_LINES):
+        if line:
+            kind, period = line
+            parts.append(f"<span style='color:{theme.MA_COLORS[i]}'>━</span>"
+                         f"<span style='color:{theme.MUTED}'>&nbsp;{period} {kind}</span>")
+    return ("&nbsp;&nbsp;&nbsp;<span style='font-size:11px;font-weight:600'>" + " &nbsp; ".join(parts) + "</span>"
+            if parts else "")
+
+
 def _hline(plot, x0, x1, y, color, style=Qt.SolidLine, width=1.5):
     pen = pg.mkPen(color, width=width, style=style)
     plot.addItem(pg.PlotDataItem([x0, x1], [y, y], pen=pen))
@@ -103,6 +130,9 @@ class StockChart(QWidget):
         self.vol.setMouseEnabled(y=False)
         self.df: pd.DataFrame | None = None
         self.title = pg.TextItem(anchor=(0, 0))
+        self._last = None  # (method name, args) of the last chart drawn, for redraw()
+        self._inner = False
+        _CHARTS.add(self)
         self.hover = pg.TextItem(anchor=(0, 0))
         self.price.scene().sigMouseMoved.connect(self._mouse)
         self.vline = pg.InfiniteLine(angle=90, pen=pg.mkPen(theme.BORDER, width=1))
@@ -136,7 +166,20 @@ class StockChart(QWidget):
             self.hover.setPos(vr[0][0], vr[1][1] - (vr[1][1] - vr[1][0]) * 0.07)
 
     # ------------------------------------------------------------------
+    def redraw(self):
+        """Draw the last chart again (after the moving-average settings change)."""
+        if self._last:
+            name, args = self._last
+            getattr(self, name)(*args)
+
+    def _title(self, html: str):
+        self.title.setHtml(html + ma_legend_html())
+        vr = self.price.vb.viewRange()
+        self.title.setPos(vr[0][0], vr[1][1])
+
     def plot(self, ticker: str, df: pd.DataFrame, st: Setup | None, ema_period: int = 21, bars: int = 130):
+        if not self._inner:
+            self._last = ("plot", (ticker, df, st, ema_period, bars))
         df = df.dropna(subset=["Open", "High", "Low", "Close"])
         self.df = df
         self.price.clear()
@@ -166,10 +209,12 @@ class StockChart(QWidget):
             self.price.addItem(rect)
 
         self.price.addItem(Candles(x[s0:], o[s0:], h[s0:], l[s0:], c[s0:]))
-        e = ema(c, ema_period)
-        m50 = sma(c, 50)
-        self.price.plot(x[s0:], e[s0:], pen=pg.mkPen(theme.AMBER, width=1.6), name=f"{ema_period} EMA")
-        self.price.plot(x[s0:], m50[s0:], pen=pg.mkPen(theme.PURPLE, width=1.3), name="50 SMA")
+        for i, line in enumerate(_MA_LINES):  # ema_period is a scan-rule setting; the chart lines come from Settings
+            if line:
+                kind, period = line
+                ma = moving_average(c, kind, period)
+                self.price.plot(x[s0:], ma[s0:], pen=pg.mkPen(theme.MA_COLORS[i], width=1.6 if i == 0 else 1.3),
+                                name=f"{period} {kind}", connect="finite")
 
         ylo, yhi = float(l[s0:].min()), float(h[s0:].max())
         if st is not None:
@@ -201,10 +246,8 @@ class StockChart(QWidget):
         self.vol.setYRange(0, float(v[s0:].max()) * 1.1, padding=0)
 
         stage = f" · <span style='color:{theme.STAGE_COLORS.get(st.stage, theme.TEXT)}'>{st.stage}</span>" if st else ""
-        self.title.setHtml(f"<span style='color:{theme.TEXT};font-size:15px;font-weight:800'>{ticker}</span>"
-                           f"<span style='font-size:13px;font-weight:700'>{stage}</span>")
-        vr = self.price.vb.viewRange()
-        self.title.setPos(vr[0][0], vr[1][1])
+        self._title(f"<span style='color:{theme.TEXT};font-size:15px;font-weight:800'>{ticker}</span>"
+                    f"<span style='font-size:13px;font-weight:700'>{stage}</span>")
         self.price.addItem(self.title)
         self.price.addItem(self.hover)
         self.price.addItem(self.vline)
@@ -243,7 +286,12 @@ class StockChart(QWidget):
     def plot_flag(self, ticker: str, df: pd.DataFrame, f: Flag, ema_period: int = 21, bars: int = 75):
         """Chart a bull flag: the pole, the shaded flag, trigger / stop and the measured-move target."""
         bars = max(bars, len(df) - f.pole_start_idx + 15)
-        self.plot(ticker, df, None, ema_period, bars)
+        self._last = ("plot_flag", (ticker, df, f, ema_period, bars))
+        self._inner = True
+        try:
+            self.plot(ticker, df, None, ema_period, bars)
+        finally:
+            self._inner = False
         df = self.df
         n = len(df)
         if n == 0:
@@ -289,17 +337,20 @@ class StockChart(QWidget):
         self.price.setXRange(s0 - 1, right, padding=0)
         self.price.setYRange(ylo - pad, yhi + pad * 1.6, padding=0)
         col = theme.FLAG_COLORS.get(f.stage, theme.TEXT)
-        self.title.setHtml(f"<span style='color:{theme.TEXT};font-size:15px;font-weight:800'>{ticker}</span>"
+        self._title(f"<span style='color:{theme.TEXT};font-size:15px;font-weight:800'>{ticker}</span>"
                            f"<span style='font-size:13px;font-weight:700'> · <span style='color:{col}'>"
                            f"Bull flag · {f.stage}</span></span>")
-        vr = self.price.vb.viewRange()
-        self.title.setPos(vr[0][0], vr[1][1])
 
     # ------------------------------------------------------------------
     def plot_pattern(self, ticker: str, df: pd.DataFrame, p: Pattern, ema_period: int = 21, bars: int = 90):
         """Chart one of the other bullish patterns: its trendlines and key points, trigger / stop / target."""
         bars = max(bars, len(df) - p.start_idx + 15)
-        self.plot(ticker, df, None, ema_period, bars)
+        self._last = ("plot_pattern", (ticker, df, p, ema_period, bars))
+        self._inner = True
+        try:
+            self.plot(ticker, df, None, ema_period, bars)
+        finally:
+            self._inner = False
         df = self.df
         n = len(df)
         if n == 0:
@@ -341,8 +392,6 @@ class StockChart(QWidget):
         self.price.setXRange(s0 - 1, right, padding=0)
         self.price.setYRange(ylo - pad, yhi + pad * 1.6, padding=0)
         col = theme.ACCENT if p.stage == "Breakout" else theme.AMBER
-        self.title.setHtml(f"<span style='color:{theme.TEXT};font-size:15px;font-weight:800'>{ticker}</span>"
+        self._title(f"<span style='color:{theme.TEXT};font-size:15px;font-weight:800'>{ticker}</span>"
                            f"<span style='font-size:13px;font-weight:700'> · <span style='color:{col}'>"
                            f"{p.name} · {p.stage}</span></span>")
-        vr = self.price.vb.viewRange()
-        self.title.setPos(vr[0][0], vr[1][1])

@@ -126,6 +126,12 @@ Every scan also runs the pressure-point and bull-flag rules a second time on **c
 
 The tab lists every pattern as found on **Both**, **Bodies only** or **Wicks only**, with the body and wick triggers, stops and risk side by side. Click a row for the chart (levels from bodies or wicks, and an option to draw the candles without wicks) and, for a pattern missing on one side, the rule that stopped it there. Cards across the top compare the counts, how many wick breakouts a body confirms, how often the body stop is tighter, and how much of a typical candle is body. ADR% still uses the full candle. The Explain window has a candle-bodies section too.
 
+### ADR% filter
+Tick **ADR%** in the header and set a range (for example 3% to 10%) to show only stocks that typically move that much in a day. It filters every results table at once (Pressure Points, Bull Flags, the six pattern tabs, Candle Bodies, Confluence) and CSV exports follow it. It only hides rows; the scan doesn't change. Stocks with unknown ADR% are hidden while it's on. The range is remembered.
+
+### Chart moving averages
+Charts show four moving averages, named in a legend beside the ticker: by default the 21-day exponential (orange), 50-day simple (purple), 100-day simple (teal) and 200-day simple (pink). Under **Settings → Chart moving averages** each line can be hidden or changed to Simple, Exponential, Weighted or Hull with any length; open charts redraw when you save. A line starts only once there's enough history. These lines are display only: the scan rules keep using the **Trend EMA period** setting and the 50- and 200-day simple averages.
+
 ### Explain a ticker
 Type a symbol in the **Explain a ticker** box at the top right and press Enter. A window shows:
 

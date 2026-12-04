@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QTabWidget, QTextBrowser,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QDoubleSpinBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton,
+                               QTabWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from PySide6.QtGui import QIcon
 
@@ -15,6 +15,7 @@ from .explain_dialog import ExplainDialog
 from .flag_tab import FlagTab
 from .scanner_tab import ScannerTab
 from .sector_tab import SectorTab
+from .chart import set_ma_lines
 from .settings_tab import SettingsTab
 from .state import AppState
 from .widgets import Worker
@@ -106,6 +107,17 @@ here. Watchlist tickers need a sector after the comma (e.g. <code>NVDA, Informat
 refreshed weekly, since Wikipedia doesn't publish the full membership. It's about 1,950 stocks, so the first scan downloads
 for a minute or two; later scans use the cache. Many of them trade under $10 or thinly, so with the default filters
 (Settings → minimum price $10, $20M a day) roughly a third get scanned. Lower those to include more small caps.</p>
+<h3>ADR% filter</h3>
+<p>Tick <b>ADR%</b> at the top right and set a range (say 3% to 10%) to show only stocks that typically move that much in a
+day. It filters every results table at once: Pressure Points, Bull Flags, the six pattern tabs, Candle Bodies and
+Confluence, and CSV exports follow it. It only hides rows; the scan itself doesn't change. Stocks whose ADR% is unknown are
+hidden while the filter is on. Your range is remembered.</p>
+<h3>Chart moving averages</h3>
+<p>Charts show four moving averages, named in the legend next to the title: by default the 21-day exponential (orange),
+50-day simple (purple), 100-day simple (teal) and 200-day simple (pink). Under <b>Settings → Chart moving averages</b> you can
+hide any of them or change its type (Simple, Exponential, Weighted or Hull) and length; open charts redraw when you save.
+A line only starts once there's enough history (a 200-day line needs 200 days). These lines are display only: the scan rules
+keep using the <b>Trend EMA period</b> setting and the 50- and 200-day simple averages.</p>
 <h3>Explain a ticker</h3>
 <p>Type any symbol in the <b>Explain a ticker</b> box at the top right. It shows which index lists (and your watchlist)
 hold it, then runs the pressure-point and bull-flag rules on it one by one: ✓ for each rule it passes and ✗ for the first
@@ -144,6 +156,29 @@ class MainWindow(QMainWindow):
         logo.setStyleSheet("background:transparent;border:none")
         hl.addWidget(logo)
         hl.addStretch(1)
+        # ADR% filter: applies to every results table
+        s0 = state.settings
+        self.adr_on = QCheckBox("ADR%")
+        self.adr_on.setToolTip("Only show results whose ADR% (average daily range) is in this range, on every tab")
+        self.adr_on.setChecked(bool(s0.adr_filter_on))
+        hl.addWidget(self.adr_on)
+        self.adr_min = QDoubleSpinBox()
+        self.adr_max = QDoubleSpinBox()
+        for sp, val in ((self.adr_min, s0.adr_min), (self.adr_max, s0.adr_max)):
+            sp.setRange(0, 100)
+            sp.setDecimals(1)
+            sp.setSingleStep(0.5)
+            sp.setSuffix("%")
+            sp.setFixedWidth(78)
+            sp.setValue(float(val))
+            sp.setEnabled(self.adr_on.isChecked())
+        hl.addWidget(self.adr_min)
+        hl.addWidget(QLabel("to"))
+        hl.addWidget(self.adr_max)
+        self.adr_on.toggled.connect(self._adr_changed)
+        self.adr_min.valueChanged.connect(self._adr_changed)
+        self.adr_max.valueChanged.connect(self._adr_changed)
+        hl.addSpacing(16)
         self.explain_box = QLineEdit()
         self.explain_box.setPlaceholderText("Explain a ticker…")
         self.explain_box.setToolTip("Type a symbol to see which universes hold it and which scan rules it passes or fails")
@@ -173,6 +208,8 @@ class MainWindow(QMainWindow):
         self._conf_worker: Worker | None = None
         self.sectors = SectorTab(state)
         self.settings = SettingsTab(state)
+        set_ma_lines(state.settings)
+        self.settings.saved.connect(lambda: set_ma_lines(self.state.settings))
         guide = QTextBrowser()
         guide.setHtml(GUIDE)
         guide.setOpenExternalLinks(True)
@@ -257,3 +294,17 @@ class MainWindow(QMainWindow):
         if not t:
             return
         ExplainDialog(self.state, t, self.confluence.top_n.value(), self).show()
+
+    def _adr_changed(self, *_):
+        s = self.state.settings
+        s.adr_filter_on = self.adr_on.isChecked()
+        s.adr_min, s.adr_max = float(self.adr_min.value()), float(self.adr_max.value())
+        self.adr_min.setEnabled(s.adr_filter_on)
+        self.adr_max.setEnabled(s.adr_filter_on)
+        try:
+            s.save()
+        except Exception:
+            pass
+        tabs = [self.scanner, self.flags, self.bodies, self.confluence, *self.pattern_tabs.values()]
+        for tab in tabs:
+            tab.refresh_table()

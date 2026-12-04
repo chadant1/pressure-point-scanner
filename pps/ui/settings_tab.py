@@ -2,15 +2,18 @@ from __future__ import annotations
 
 from dataclasses import fields
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox,
+                               QHBoxLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
-from ..config import APP_DIR, SETTING_GROUPS, WATCHLIST_FILE, ScanSettings
+from ..config import APP_DIR, SETTING_CHOICES, SETTING_GROUPS, WATCHLIST_FILE, ScanSettings
 from .state import AppState
 
 
 class SettingsTab(QWidget):
+    saved = Signal()
+
     def __init__(self, state: AppState, parent=None):
         super().__init__(parent)
         self.state = state
@@ -47,7 +50,11 @@ class SettingsTab(QWidget):
             form.setLabelAlignment(Qt.AlignLeft)
             for key, label in items:
                 t = types[key]
-                if t in ("bool", bool):
+                if key in SETTING_CHOICES:
+                    ed = QComboBox()
+                    for val, text in SETTING_CHOICES[key]:
+                        ed.addItem(text, val)
+                elif t in ("bool", bool):
                     ed = QCheckBox()
                 elif t in ("int", int):
                     ed = QSpinBox()
@@ -61,7 +68,7 @@ class SettingsTab(QWidget):
                     ed = QLineEdit()
                     ed.setMinimumWidth(260)
                 self.editors[key] = ed
-                form.addRow(label, ed)
+                form.addRow(label.replace("&", "&&"), ed)  # a single & is a Qt shortcut marker
             grid.addWidget(box, gi // 2, gi % 2)
 
         idb = QGroupBox("SEC identity")
@@ -108,7 +115,10 @@ class SettingsTab(QWidget):
     def load(self, s: ScanSettings):
         for k, ed in self.editors.items():
             v = getattr(s, k)
-            if isinstance(ed, QCheckBox):
+            if isinstance(ed, QComboBox):
+                i = ed.findData(str(v).upper())
+                ed.setCurrentIndex(max(i, 0))
+            elif isinstance(ed, QCheckBox):
                 ed.setChecked(bool(v))
             elif isinstance(ed, (QSpinBox, QDoubleSpinBox)):
                 ed.setValue(v)
@@ -118,7 +128,9 @@ class SettingsTab(QWidget):
     def save(self):
         s = self.state.settings
         for k, ed in self.editors.items():
-            if isinstance(ed, QCheckBox):
+            if isinstance(ed, QComboBox):
+                setattr(s, k, ed.currentData())
+            elif isinstance(ed, QCheckBox):
                 setattr(s, k, ed.isChecked())
             elif isinstance(ed, (QSpinBox, QDoubleSpinBox)):
                 setattr(s, k, type(getattr(s, k))(ed.value()))
@@ -127,7 +139,8 @@ class SettingsTab(QWidget):
         s.save()
         APP_DIR.mkdir(parents=True, exist_ok=True)
         WATCHLIST_FILE.write_text(self.watch.toPlainText())
-        self.msg.setText("Saved. Re-run the scan to apply.")
+        self.msg.setText("Saved. Re-run the scan to apply scan settings; charts update now.")
+        self.saved.emit()
 
     def restore(self):
         self.load(ScanSettings())

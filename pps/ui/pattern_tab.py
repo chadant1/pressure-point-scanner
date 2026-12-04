@@ -195,7 +195,7 @@ class PatternTab(QWidget):
     def _filtered(self) -> list[Pattern]:
         st = self.stage.currentText()
         q = self.search.text().strip().upper()
-        return [p for p in self.items() if (st == "All" or p.stage == st)
+        return [p for p in self.items() if (st == "All" or p.stage == st) and self.state.adr_ok(p.adr_pct)
                 and (not q or q in p.ticker or q in p.sector.upper())]
 
     def refresh_table(self):
