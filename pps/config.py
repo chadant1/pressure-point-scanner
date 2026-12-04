@@ -7,7 +7,7 @@ from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 
 APP_NAME = "Pressure Point Scanner"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.6.0"
 APP_DIR = Path.home() / ".pressure_point_scanner"
 CACHE_DIR = APP_DIR / "cache"
 SETTINGS_FILE = APP_DIR / "settings.json"
@@ -83,6 +83,25 @@ class ScanSettings:
     flag_max_slope_pct: float = 0.3  # flag closes may rise at most this % per bar (flags drift flat/down)
     flag_volume_ratio_max: float = 0.9  # flag avg volume / pole avg volume
     flag_light_poke_keeps_flag: bool = True  # light-volume push above the flag that closes back inside = still Flagging
+
+    # ---- Other bullish patterns -------------------------------------------------
+    pattern_max_dist_pct: float = 10.0  # list a forming pattern within this % of its trigger
+    pattern_max_risk_pct: float = 15.0  # skip patterns whose stop is further than this
+    wedge_min_bars: int = 15
+    wedge_max_bars: int = 60
+    tri_min_bars: int = 15
+    tri_max_bars: int = 60
+    tri_flat_tol_pct: float = 1.5  # ascending-triangle tops within this % count as one level
+    cup_min_bars: int = 30
+    cup_max_bars: int = 150
+    cup_min_depth_pct: float = 12.0
+    cup_max_depth_pct: float = 40.0
+    handle_max_bars: int = 25
+    handle_max_depth_pct: float = 15.0
+    ihs_max_bars: int = 120
+    db_min_bars: int = 10
+    db_max_bars: int = 60
+    db_tol_pct: float = 4.0  # double-bottom lows within this %
 
     # ---- Sectors ------------------------------------------------------------
     include_industry_groups: bool = True
@@ -165,6 +184,25 @@ SETTING_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("flag_max_slope_pct", "Flag: max upward drift (% per bar)"),
         ("flag_volume_ratio_max", "Flag volume / pole volume (max)"),
         ("flag_light_poke_keeps_flag", "Light-volume push above the flag keeps it Flagging"),
+    ]),
+    ("Other bullish patterns", [
+        ("pattern_max_dist_pct", "List forming patterns within (% of trigger)"),
+        ("pattern_max_risk_pct", "Maximum stop distance (%)"),
+        ("wedge_min_bars", "Falling wedge: minimum bars"),
+        ("wedge_max_bars", "Falling wedge: maximum bars"),
+        ("tri_min_bars", "Ascending triangle: minimum bars"),
+        ("tri_max_bars", "Ascending triangle: maximum bars"),
+        ("tri_flat_tol_pct", "Ascending triangle: flat-top tolerance (%)"),
+        ("cup_min_bars", "Cup: minimum bars"),
+        ("cup_max_bars", "Cup: maximum bars"),
+        ("cup_min_depth_pct", "Cup: minimum depth (%)"),
+        ("cup_max_depth_pct", "Cup: maximum depth (%)"),
+        ("handle_max_bars", "Handle: maximum bars"),
+        ("handle_max_depth_pct", "Handle: maximum depth (%)"),
+        ("ihs_max_bars", "Inverse H&S: maximum bars"),
+        ("db_min_bars", "Double bottom: minimum bars between lows"),
+        ("db_max_bars", "Double bottom: maximum bars between lows"),
+        ("db_tol_pct", "Double bottom: lows within (%)"),
     ]),
     ("Sectors", [
         ("include_industry_groups", "Include industry-group ETFs"),

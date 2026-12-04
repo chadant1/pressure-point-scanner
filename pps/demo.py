@@ -66,6 +66,51 @@ def bull_flag(seed=0, pole_pct=25.0, pole_bars=8, flag_bars=7, retrace=0.35, sta
     return _frame(*_path(wp, start * 0.8, rng, noise=0.003))
 
 
+def _zig(seed, start, lead, swings, end_vol=0.6, noise=0.003):
+    """Uptrend (or ``lead`` waypoints), then swings: list of (bars, price) with fading volume."""
+    rng = np.random.default_rng(seed)
+    wp = list(lead)
+    n = len(swings)
+    for i, (bars, px) in enumerate(swings):
+        wp.append((bars, px, 1.0 - (1.0 - end_vol) * i / max(n - 1, 1)))
+    return _frame(*_path(wp, start, rng, noise=noise))
+
+
+def bull_pennant(seed=0):
+    T = 62.5
+    return _zig(seed, 40, [(150, 48, 1.0), (6, 50, 0.9), (8, T, 2.4)],
+                [(2, T * 0.94), (2, T * 0.985), (2, T * 0.955), (2, T * 0.975), (2, T * 0.962), (1, T * 0.968)])
+
+
+def falling_wedge(seed=0):
+    return _zig(seed, 70, [(140, 100, 1.0)],
+                [(5, 90), (4, 97), (5, 86), (4, 91.5), (5, 84), (4, 87.5), (5, 82.5), (4, 84.8), (3, 82), (2, 83.6)])
+
+
+def ascending_triangle(seed=0):
+    return _zig(seed, 30, [(150, 44, 1.0)],
+                [(8, 50), (5, 45), (5, 49.9), (4, 46.8), (4, 49.95), (3, 48), (3, 49.4)])
+
+
+def cup_handle(seed=0):
+    return _zig(seed, 55, [(110, 70, 1.0), (40, 100, 1.1)],
+                [(10, 88), (10, 79), (10, 76), (8, 75.5), (10, 82), (10, 92), (8, 99.5), (4, 94), (3, 96), (2, 95.5)],
+                end_vol=0.7)
+
+
+def inverse_hs(seed=0):
+    return _zig(seed, 90, [(120, 82, 1.0), (30, 60, 1.1)],
+                [(8, 68), (10, 54), (10, 68.5), (8, 60.5), (6, 65.5)], end_vol=0.9)
+
+
+def double_bottom(seed=0):
+    return _zig(seed, 95, [(120, 92, 1.0), (30, 70, 1.1)], [(10, 80), (10, 70.6), (8, 76.5)], end_vol=0.9)
+
+
+PATTERN_DEMOS = {"PNNT": bull_pennant, "WEDG": falling_wedge, "ASCT": ascending_triangle, "CUPH": cup_handle,
+                 "IHSX": inverse_hs, "DBTM": double_bottom}
+
+
 def random_stock(seed=0, drift=0.0004, vol=0.02, n=300, start=40.0):
     rng = np.random.default_rng(seed)
     r = rng.normal(drift, vol, n)
@@ -100,6 +145,9 @@ def demo_universe(n_random=40):
     for i, (t, kw) in enumerate(flags):
         prices[t] = bull_flag(seed=50 + i, **kw)
         sectors[t] = SECTORS[(i + 3) % len(SECTORS)]
+    for i, (t, fn) in enumerate(PATTERN_DEMOS.items()):
+        prices[t] = fn(seed=70 + i)
+        sectors[t] = SECTORS[(i + 1) % len(SECTORS)]
     for i in range(n_random):
         t = f"RND{i:02d}"
         prices[t] = random_stock(seed=100 + i, drift=np.random.default_rng(i).normal(0.0004, 0.0008))

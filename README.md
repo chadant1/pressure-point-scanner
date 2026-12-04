@@ -101,6 +101,31 @@ Each stock gets a **confluence score** (0–100):
 
 Click a row for the chart (switch between the pressure-point and bull-flag view when it is both), the score breakdown, a checklist, and trade levels taken from the actionable pattern (pressure point first). **Show** filters to actionable setups or to stocks in both patterns. Industry-group ETFs aren't used here, because stocks are matched by GICS sector; watchlist tickers need a sector after the comma (`NVDA, Information Technology`).
 
+### More bullish patterns
+Six more tabs sit next to Bull Flags, all filled by the same scan:
+
+| Tab | Pattern | Buy trigger | Target |
+|---|---|---|---|
+| Bull Pennants | A flagpole, then a short pause whose highs fall and lows hold or rise, narrowing to a point | above the upper line | pole height added on |
+| Bull Wedges | A falling wedge: two falling, converging lines, the upper one steeper, each touched 2+ times | above the upper line | the wedge's top |
+| Asc. Triangles | A flat ceiling tested 2+ times with rising swing lows | above the ceiling | triangle height added on |
+| Cup & Handle | A rounded cup (12–40% deep) between similar rims after a 20%+ advance, then a 2–15% handle | above the handle | cup depth added on |
+| Inv. Head & Shoulders | Three lows after a 15%+ decline, the middle one 5%+ deeper, under a neckline | above the neckline | head-to-neckline height added on |
+| Double Bottoms | Two lows within 4% after a 15%+ decline, with a 12%+ rally between | above the middle peak | pattern height added on |
+
+Each tab lists stocks still **Forming** within 10% of the trigger, or that closed above it in the last 3 sessions and are holding (**Breakout**), with trigger, stop (under the pattern's last support), target, a 0–100 score, ADR% and an **Also** column showing other patterns the same stock is in. Click a row for the chart with the pattern's lines and key points drawn on. The Explain window lists all six with the reason each one wasn't found. Thresholds are under **Settings → Other bullish patterns**.
+
+These shapes are partly in the eye of the beholder. The rules aim for clear cases; on random price data they still match about 2–5% of the time, so treat a hit as a candidate to look at, not a signal on its own. They're not in the backtest yet.
+
+### Candle Bodies
+Every scan also runs the pressure-point and bull-flag rules a second time on **candle bodies**: each candle's high becomes the top of its open-close body and its low the bottom, so wicks are ignored. On bodies:
+
+* ceilings, flag highs and triggers sit where bodies stalled, not where a wick spiked;
+* a breakout needs a body (a close, or a gap open) above the trigger, not just a wick;
+* stops go under the lowest body. That's often tighter, but bodies also smooth out small dips, so a tiny final pullback that only shows in the wicks can leave the wick stop closer.
+
+The tab lists every pattern as found on **Both**, **Bodies only** or **Wicks only**, with the body and wick triggers, stops and risk side by side. Click a row for the chart (levels from bodies or wicks, and an option to draw the candles without wicks) and, for a pattern missing on one side, the rule that stopped it there. Cards across the top compare the counts, how many wick breakouts a body confirms, how often the body stop is tighter, and how much of a typical candle is body. ADR% still uses the full candle. The Explain window has a candle-bodies section too.
+
 ### Explain a ticker
 Type a symbol in the **Explain a ticker** box at the top right and press Enter. A window shows:
 
@@ -168,12 +193,14 @@ assets/                app icon (tools/make_icon.py regenerates it)
 pps/identity.py        SEC name/email (first-launch prompt)
 pps/pattern.py         pressure-point detector
 pps/flag.py            bull-flag detector
+pps/patterns.py        pennant, falling wedge, ascending triangle, cup & handle, inverse H&S, double bottom
 pps/scoring.py         P.S.I. gauge
 pps/scanner.py         RS ranking + scan orchestration
 pps/footprint.py       SEC Form 4, options activity, FINRA off-exchange
 pps/sectors.py         sector / industry ETF leadership
 pps/confluence.py      setups in the leading sectors + confluence score
 pps/explain.py         rule-by-rule explanation for one ticker
+pps/bodies.py          candle-body (no-wick) scan + comparison
 pps/data.py            price download + cache
 pps/universe.py        index constituents + watchlist
 pps/ui/                PySide6 desktop interface

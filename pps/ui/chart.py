@@ -8,6 +8,7 @@ from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPicture
 from PySide6.QtWidgets import QGraphicsRectItem, QVBoxLayout, QWidget
 
 from ..flag import Flag
+from ..patterns import Pattern
 from ..indicators import ema, sma
 from ..pattern import Setup
 from . import theme
@@ -291,5 +292,57 @@ class StockChart(QWidget):
         self.title.setHtml(f"<span style='color:{theme.TEXT};font-size:15px;font-weight:800'>{ticker}</span>"
                            f"<span style='font-size:13px;font-weight:700'> · <span style='color:{col}'>"
                            f"Bull flag · {f.stage}</span></span>")
+        vr = self.price.vb.viewRange()
+        self.title.setPos(vr[0][0], vr[1][1])
+
+    # ------------------------------------------------------------------
+    def plot_pattern(self, ticker: str, df: pd.DataFrame, p: Pattern, ema_period: int = 21, bars: int = 90):
+        """Chart one of the other bullish patterns: its trendlines and key points, trigger / stop / target."""
+        bars = max(bars, len(df) - p.start_idx + 15)
+        self.plot(ticker, df, None, ema_period, bars)
+        df = self.df
+        n = len(df)
+        if n == 0:
+            return
+        h = df["High"].to_numpy(float)
+        l = df["Low"].to_numpy(float)
+        s0 = max(0, min(n - bars, p.start_idx - 10))
+        right = n + max(16, (n - s0) // 5)
+        styles = {"upper": (theme.AMBER, Qt.SolidLine, 1.8), "lower": (theme.AMBER, Qt.SolidLine, 1.8),
+                  "neck": (theme.ACCENT, Qt.SolidLine, 2.0), "pole": (theme.GREEN, Qt.SolidLine, 2.2),
+                  "rim": (theme.MUTED, Qt.DotLine, 1.4)}
+        for x0, y0, x1, y1, role in p.lines:
+            col, style, w = styles.get(role, (theme.AMBER, Qt.SolidLine, 1.6))
+            self.price.plot([x0, x1], [y0, y1], pen=pg.mkPen(col, width=w, style=style))
+        for x, y, label in p.points:
+            below = y <= l[int(x)] * 1.001
+            self.price.plot([x], [y * (0.992 if below else 1.008)], pen=None, symbol="o", symbolSize=7,
+                            symbolBrush=theme.ACCENT, symbolPen=None)
+            if label:
+                _label(self.price, x, y * (0.992 if below else 1.008), label, theme.ACCENT,
+                       anchor=(0.5, -0.3) if below else (0.5, 1.3), bold=True)
+        e = p.end_idx
+        _hline(self.price, e - 2, right, p.buy_trigger, theme.GREEN, Qt.DashLine, 1.8)
+        _hline(self.price, e - 2, right, p.stop, theme.RED, Qt.DashLine, 1.8)
+        _label(self.price, right, p.buy_trigger, f"BUY {p.buy_trigger:.2f}", theme.GREEN, anchor=(1, 1.1), bold=True)
+        _label(self.price, right, p.stop, f"STOP {p.stop:.2f}  (-{p.risk_pct:.1f}%)", theme.RED,
+               anchor=(1, -0.1), bold=True)
+        ylo, yhi = float(l[s0:].min()), float(h[s0:].max())
+        ylo, yhi = min(ylo, p.stop), max(yhi, p.buy_trigger)
+        if p.stage == "Breakout" or p.target <= yhi * 1.08:
+            _hline(self.price, e, right, p.target, theme.ACCENT, Qt.DotLine, 1.2)
+            _label(self.price, right, p.target, f"Target {p.target:.2f}", theme.ACCENT, anchor=(1, 1.1))
+            yhi = max(yhi, p.target)
+        if p.breakout_idx is not None:
+            j = p.breakout_idx
+            self.price.plot([j], [l[j] * 0.985], pen=None, symbol="t1", symbolSize=14,
+                            symbolBrush=theme.ACCENT, symbolPen=None)
+        pad = (yhi - ylo) * 0.08
+        self.price.setXRange(s0 - 1, right, padding=0)
+        self.price.setYRange(ylo - pad, yhi + pad * 1.6, padding=0)
+        col = theme.ACCENT if p.stage == "Breakout" else theme.AMBER
+        self.title.setHtml(f"<span style='color:{theme.TEXT};font-size:15px;font-weight:800'>{ticker}</span>"
+                           f"<span style='font-size:13px;font-weight:700'> · <span style='color:{col}'>"
+                           f"{p.name} · {p.stage}</span></span>")
         vr = self.price.vb.viewRange()
         self.title.setPos(vr[0][0], vr[1][1])

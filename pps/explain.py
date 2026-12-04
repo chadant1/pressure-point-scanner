@@ -9,6 +9,7 @@ import pandas as pd
 from . import confluence
 from .config import ScanSettings
 from .flag import Flag, detect_flag
+from .bodies import to_bodies
 from .indicators import adr_pct, weighted_rs_return
 from .pattern import Setup, detect
 from .scoring import score
@@ -31,6 +32,7 @@ class Report:
     sections: list[Section] = field(default_factory=list)
     setup: Setup | None = None
     flag: Flag | None = None
+    patterns: dict = field(default_factory=dict)
     df: pd.DataFrame | None = None
 
 
@@ -109,6 +111,51 @@ def explain(ticker: str, df: pd.DataFrame | None, s: ScanSettings, *,
         fsec = Section("Bull flag", f"No: {last[1].lower()} rule" if last else "No", False, tr)
     rep.flag = flag
     rep.sections.append(fsec)
+
+    # ---- other bullish patterns ------------------------------------------------
+    from .patterns import KINDS, detect_all
+    reasons: dict = {}
+    others = detect_all(df, s, t, reasons)
+    osec = Section("Other bullish patterns", "", None)
+    for kind, name in KINDS.items():
+        p = others.get(kind)
+        if p:
+            osec.steps.append((True, name, f"{p.stage}, score {p.score:.0f} · buy {p.buy_trigger:.2f} · "
+                                            f"stop {p.stop:.2f} (−{p.risk_pct:.1f}%) · target {p.target:.2f}"))
+        else:
+            osec.steps.append((False, name, reasons.get(kind, "not found")))
+    osec.verdict = ("Found: " + ", ".join(KINDS[k] for k in others)) if others else "None found"
+    osec.good = bool(others)
+    rep.patterns = others
+    rep.sections.append(osec)
+
+    # ---- the same rules on candle bodies --------------------------------------
+    bd = to_bodies(df)
+    bsec = Section("Candle bodies (no wicks)", "", None)
+    found = []
+    tr = []
+    bset, bwhy = detect(bd, s, t, tr)
+    if bset:
+        score(bset, s)
+        found.append("pressure point")
+        bsec.steps.append((True, "Pressure point", f"{bset.stage}, PSI {bset.psi:.0f} · buy {bset.buy_trigger:.2f} · "
+                                                   f"stop {bset.stop:.2f} (−{bset.risk_pct:.1f}%)"))
+    else:
+        last = next((x for x in reversed(tr) if x[0] is False), None)
+        bsec.steps.append((False, "Pressure point", f"{last[1]}: {last[2]}" if last else bwhy))
+    tr = []
+    bfl = detect_flag(bd, s, t, tr)
+    if bfl:
+        found.append("bull flag")
+        bsec.steps.append((bfl.stage != "Failed", "Bull flag", f"{bfl.stage}, score {bfl.score:.0f} · buy "
+                                                               f"{bfl.buy_trigger:.2f} · stop {bfl.stop:.2f} "
+                                                               f"(−{bfl.risk_pct:.1f}%)"))
+    else:
+        last = next((x for x in reversed(tr) if x[0] is False), None)
+        bsec.steps.append((False, "Bull flag", f"{last[1]}: {last[2]}" if last else "not found"))
+    bsec.verdict = ("Found on bodies: " + " and ".join(found)) if found else "No pattern on bodies"
+    bsec.good = bool(found)
+    rep.sections.append(bsec)
 
     # ---- sector & confluence ---------------------------------------------------
     ranking = sector_ranking(sector_table)
