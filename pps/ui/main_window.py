@@ -9,6 +9,7 @@ from PySide6.QtGui import QIcon
 from ..config import APP_NAME, APP_VERSION, resource_path
 from . import theme
 from .bodies_tab import BodiesTab
+from .pattern_tab import TAB_TITLES, PatternTab
 from .confluence_tab import ConfluenceTab
 from .explain_dialog import ExplainDialog
 from .flag_tab import FlagTab
@@ -69,6 +70,19 @@ is <b>Failed</b>. Turn this off under Settings → Bull flags.</p>
 points are flagging, and <b>Overlap vs chance</b>, which divides the share of pressure points that are flagging by the
 share of all scanned stocks that are flagging. 1.0x means no relationship; well above 1 means the patterns tend to show up
 together. With only a handful of either pattern, treat it as a hint rather than a result.</p>
+<h3>More bullish patterns</h3>
+<p>Six more tabs, each found by the same scan: <b>Bull Pennants</b> (a flagpole, then a short pause that narrows to a
+point), <b>Bull Wedges</b> (falling wedges: two falling, converging lines with the upper one steeper), <b>Ascending
+Triangles</b> (a flat ceiling tested twice or more with rising lows), <b>Cup &amp; Handle</b> (a rounded base between two
+similar highs after an advance, then a short, shallow handle), <b>Inverse Head &amp; Shoulders</b> (three lows after a
+decline, the middle one deepest, under a neckline) and <b>Double Bottoms</b> (two similar lows after a decline with a
+12%+ rally between them). Each lists stocks still <b>Forming</b> within 10% of the trigger, or that closed above it in the
+last 3 sessions (<b>Breakout</b>), with a buy trigger above the breakout level, a stop under the pattern's last support, a
+measured-move target, and a 0–100 score (shape 40, closeness to the trigger 20, quiet recent volume 15, trend 15, tight stop
+10). <b>Also</b> shows the other patterns the same stock is in. Thresholds are under Settings → Other bullish patterns.</p>
+<p class='m'>Swing highs and lows need 3 bars on each side to count, so a pattern's newest swing appears 3 days after it
+happens. Chart patterns are partly in the eye of the beholder: these rules aim to catch the clear cases, and on random price
+data they still match a few percent of the time.</p>
 <h3>Candle Bodies</h3>
 <p>Every scan also runs the pressure-point and bull-flag rules a second time on <b>candle bodies</b>: each candle's high
 becomes the top of its open-close body and its low the bottom, so wicks are ignored. Ceilings, flag highs and triggers
@@ -150,6 +164,7 @@ class MainWindow(QMainWindow):
         self.flags = FlagTab(state, unis)
         self.confluence = ConfluenceTab(state, unis)
         self.bodies = BodiesTab(state, unis)
+        self.pattern_tabs = {k: PatternTab(state, k, unis) for k in TAB_TITLES}
         self._conf_worker: Worker | None = None
         self.sectors = SectorTab(state)
         self.settings = SettingsTab(state)
@@ -159,6 +174,8 @@ class MainWindow(QMainWindow):
         guide.setStyleSheet(f"background:{theme.BG};border:none;padding:18px 28px")
         self.tabs.addTab(self.scanner, "Pressure Points")
         self.tabs.addTab(self.flags, "Bull Flags")
+        for k, tab in self.pattern_tabs.items():
+            self.tabs.addTab(tab, TAB_TITLES[k].replace("&", "&&"))  # a single & is a Qt shortcut marker
         self.tabs.addTab(self.bodies, "Candle Bodies")
         self.tabs.addTab(self.sectors, "Sector Leaders")
         self.tabs.addTab(self.confluence, "Confluence")
@@ -185,6 +202,13 @@ class MainWindow(QMainWindow):
         self.scanner.universe.currentIndexChanged.connect(self.bodies.set_universe_index)
         self.bodies.universe_changed.connect(self.scanner.universe.setCurrentIndex)
         self.bodies.scan_requested.connect(self.scanner.start_scan)
+        for tab in self.pattern_tabs.values():
+            self.scanner.setups_changed.connect(tab.render)
+            self.scanner.busy_changed.connect(tab.set_busy)
+            self.scanner.progress_changed.connect(tab.on_progress)
+            self.scanner.universe.currentIndexChanged.connect(tab.set_universe_index)
+            tab.universe_changed.connect(self.scanner.universe.setCurrentIndex)
+            tab.scan_requested.connect(self.scanner.start_scan)
         v.addWidget(self.tabs, 1)
         self.setCentralWidget(central)
         self.statusBar().setStyleSheet(f"color:{theme.MUTED}")

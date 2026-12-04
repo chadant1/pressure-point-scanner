@@ -268,9 +268,10 @@ class ScannerTab(QWidget):
             setups = scanner.scan(prices, sectors, s, progress=progress, cancelled=cancelled, rs=rs)
             flags = scanner.scan_flags(prices, sectors, s, progress=progress, cancelled=cancelled, rs=rs)
             body = scanner.scan_bodies(prices, sectors, s, progress=progress, cancelled=cancelled, rs=rs)
+            pats = scanner.scan_patterns(prices, sectors, s, progress=progress, cancelled=cancelled, rs=rs)
             progress(1, 1, f"Found {len(setups)} pressure point(s) and {len(flags)} bull flag(s) "
                            f"in {len(prices)} symbols")
-            return prices, sectors, setups, flags, body
+            return prices, sectors, setups, flags, body, pats
 
         return job
 
@@ -288,7 +289,8 @@ class ScannerTab(QWidget):
         QMessageBox.warning(self, "Pressure Point Scanner", msg)
 
     def _scan_done(self, res):
-        prices, sectors, setups, flags, (setups_body, flags_body) = res
+        prices, sectors, setups, flags, (setups_body, flags_body), pats = res
+        self.state.patterns = pats
         self.state.prices, self.state.sectors, self.state.setups = prices, sectors, setups
         self.state.flags = flags
         self.state.setups_body, self.state.flags_body = setups_body, flags_body

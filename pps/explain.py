@@ -32,6 +32,7 @@ class Report:
     sections: list[Section] = field(default_factory=list)
     setup: Setup | None = None
     flag: Flag | None = None
+    patterns: dict = field(default_factory=dict)
     df: pd.DataFrame | None = None
 
 
@@ -110,6 +111,23 @@ def explain(ticker: str, df: pd.DataFrame | None, s: ScanSettings, *,
         fsec = Section("Bull flag", f"No: {last[1].lower()} rule" if last else "No", False, tr)
     rep.flag = flag
     rep.sections.append(fsec)
+
+    # ---- other bullish patterns ------------------------------------------------
+    from .patterns import KINDS, detect_all
+    reasons: dict = {}
+    others = detect_all(df, s, t, reasons)
+    osec = Section("Other bullish patterns", "", None)
+    for kind, name in KINDS.items():
+        p = others.get(kind)
+        if p:
+            osec.steps.append((True, name, f"{p.stage}, score {p.score:.0f} · buy {p.buy_trigger:.2f} · "
+                                            f"stop {p.stop:.2f} (−{p.risk_pct:.1f}%) · target {p.target:.2f}"))
+        else:
+            osec.steps.append((False, name, reasons.get(kind, "not found")))
+    osec.verdict = ("Found: " + ", ".join(KINDS[k] for k in others)) if others else "None found"
+    osec.good = bool(others)
+    rep.patterns = others
+    rep.sections.append(osec)
 
     # ---- the same rules on candle bodies --------------------------------------
     bd = to_bodies(df)

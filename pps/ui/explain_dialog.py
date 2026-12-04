@@ -99,5 +99,8 @@ class ExplainDialog(QDialog):
         ema_p = self.state.settings.ema_period
         if rep.flag is not None and (rep.setup is None or rep.flag.stage != "Failed"):
             self.chart.plot_flag(rep.ticker, rep.df, rep.flag, ema_p)
+        elif rep.setup is None and rep.patterns:
+            best = max(rep.patterns.values(), key=lambda p: p.score)
+            self.chart.plot_pattern(rep.ticker, rep.df, best, ema_p)
         else:
             self.chart.plot(rep.ticker, rep.df, rep.setup, ema_p)

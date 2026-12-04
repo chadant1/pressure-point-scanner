@@ -21,6 +21,33 @@ def rs_ratings(prices: dict[str, pd.DataFrame]) -> dict[str, float]:
     return r.round(0).to_dict()
 
 
+def scan_patterns(prices: dict[str, pd.DataFrame], sectors: dict[str, str], s: ScanSettings,
+                  progress=None, cancelled=lambda: False, rs: dict[str, float] | None = None) -> dict:
+    """{kind: [Pattern]} for the other bullish patterns (pennant, wedge, triangle, cup, inverse H&S, double bottom)."""
+    from .patterns import KINDS, detect_all
+    rs = rs if rs is not None else rs_ratings(prices)
+    out: dict = {k: [] for k in KINDS}
+    items = list(prices.items())
+    for i, (t, df) in enumerate(items):
+        if cancelled():
+            break
+        if progress and i % 25 == 0:
+            progress(i, len(items), f"Other bullish patterns: {t}…")
+        try:
+            found = detect_all(df, s, t)
+        except Exception:
+            continue
+        if not found:
+            continue
+        adr = adr_of(df, s.adr_period)
+        for kind, p in found.items():
+            p.sector, p.rs_rating, p.adr_pct = sectors.get(t, ""), float(rs.get(t, 0)), adr
+            out[kind].append(p)
+    for lst in out.values():
+        lst.sort(key=lambda p: (p.stage != "Breakout", -p.score))
+    return out
+
+
 def scan_bodies(prices: dict[str, pd.DataFrame], sectors: dict[str, str], s: ScanSettings,
                 progress=None, cancelled=lambda: False,
                 rs: dict[str, float] | None = None) -> tuple[list[Setup], list[Flag]]:
