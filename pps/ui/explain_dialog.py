@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QDialog, QLabel, QSplitter, QTextBrowser, QVBoxLay
 
 from .. import data
 from ..explain import Report, explain
-from ..universe import SOURCES, load_index, load_watchlist
+from ..universe import INDEXES, load_index, load_watchlist
 from . import theme
 from .chart import StockChart
 from .state import AppState
@@ -67,8 +67,11 @@ class ExplainDialog(QDialog):
             if not demo:
                 progress(0, 3, "Checking index lists…")
                 mem = {}
-                for name in SOURCES:
-                    lst = load_index(name)
+                for name in INDEXES:
+                    try:
+                        lst = load_index(name)
+                    except Exception:
+                        continue
                     mem[name] = t in lst
                     sector = sector or lst.get(t, "")
                 wlist = load_watchlist()
