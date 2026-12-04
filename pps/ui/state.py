@@ -23,3 +23,7 @@ class AppState:
     flags_body: list[Flag] = field(default_factory=list)
     etf_prices: dict[str, pd.DataFrame] = field(default_factory=dict)
     sector_table: pd.DataFrame | None = None
+
+    def adr_ok(self, adr: float) -> bool:
+        from ..config import adr_passes
+        return adr_passes(self.settings, adr)

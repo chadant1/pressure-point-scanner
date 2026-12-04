@@ -13,6 +13,48 @@ def sma(values: np.ndarray, period: int) -> np.ndarray:
     return pd.Series(values).rolling(period, min_periods=1).mean().to_numpy()
 
 
+def wma(values: np.ndarray, period: int) -> np.ndarray:
+    """Linearly weighted moving average (newest bar weighted most); NaN until ``period`` bars exist."""
+    v = np.asarray(values, float)
+    out = np.full(len(v), np.nan)
+    if period < 1 or len(v) < period:
+        return out
+    w = np.arange(1, period + 1, dtype=float)
+    out[period - 1:] = np.convolve(v, w[::-1], mode="valid") / w.sum()
+    return out
+
+
+def hma(values: np.ndarray, period: int) -> np.ndarray:
+    """Hull moving average: WMA(2*WMA(n/2) - WMA(n), sqrt(n)); smooth but quick to turn."""
+    half, root = max(1, period // 2), max(1, int(round(np.sqrt(period))))
+    raw = 2 * wma(values, half) - wma(values, period)
+    out = np.full(len(raw), np.nan)
+    ok = np.flatnonzero(~np.isnan(raw))
+    if len(ok):
+        out[ok[0]:] = wma(raw[ok[0]:], root)
+    return out
+
+
+MA_TYPES = ("SMA", "EMA", "WMA", "HMA")
+MA_NAMES = {"SMA": "Simple", "EMA": "Exponential", "WMA": "Weighted", "HMA": "Hull"}
+
+
+def moving_average(values: np.ndarray, kind: str, period: int) -> np.ndarray:
+    """SMA / EMA / WMA / HMA, NaN until there are ``period`` bars (so a 200-day line isn't drawn from day 1)."""
+    v = np.asarray(values, float)
+    period = max(1, int(period))
+    kind = (kind or "SMA").upper()
+    if kind == "EMA":
+        out = pd.Series(v).ewm(span=period, adjust=False).mean().to_numpy().copy()
+        out[: period - 1] = np.nan
+        return out
+    if kind == "WMA":
+        return wma(v, period)
+    if kind == "HMA":
+        return hma(v, period)
+    return pd.Series(v).rolling(period, min_periods=period).mean().to_numpy()
+
+
 def zigzag(high: np.ndarray, low: np.ndarray, pct: float) -> list[tuple[int, float, str]]:
     """Percent-reversal zig-zag on highs/lows.
 

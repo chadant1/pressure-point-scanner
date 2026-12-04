@@ -265,6 +265,8 @@ class ConfluenceTab(QWidget):
                 continue
             if mode == "Both patterns only" and not c.both:
                 continue
+            if not self.state.adr_ok(c.adr_pct):
+                continue
             if q and q not in c.ticker and q not in c.sector.upper() and q not in c.etf:
                 continue
             out.append(c)

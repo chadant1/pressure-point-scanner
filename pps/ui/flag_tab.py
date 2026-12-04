@@ -270,6 +270,8 @@ class FlagTab(QWidget):
                 continue
             if self.only_pp.isChecked() and f.ticker not in pp:
                 continue
+            if not self.state.adr_ok(f.adr_pct):
+                continue
             if q and q not in f.ticker and q not in f.sector.upper():
                 continue
             out.append(f)

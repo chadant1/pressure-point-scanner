@@ -230,6 +230,8 @@ class BodiesTab(QWidget):
                 continue
             if found in ("Both", "Bodies only", "Wicks only") and r.agreement != found:
                 continue
+            if not self.state.adr_ok(r.main.adr_pct):
+                continue
             if q and q not in r.ticker and q not in r.main.sector.upper():
                 continue
             out.append(r)

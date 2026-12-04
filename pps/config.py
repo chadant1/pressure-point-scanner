@@ -7,7 +7,7 @@ from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 
 APP_NAME = "Pressure Point Scanner"
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.8.0"
 APP_DIR = Path.home() / ".pressure_point_scanner"
 CACHE_DIR = APP_DIR / "cache"
 SETTINGS_FILE = APP_DIR / "settings.json"
@@ -28,6 +28,9 @@ class ScanSettings:
     min_avg_dollar_volume_m: float = 20.0  # 50-day avg $ volume, millions
     history_days: int = 400  # calendar days of daily history to download
     adr_period: int = 20  # bars used for ADR% (average daily range)
+    adr_filter_on: bool = False  # header filter: only show results with ADR% in [adr_min, adr_max]
+    adr_min: float = 3.0
+    adr_max: float = 10.0
 
     # ---- 1. Initial impulse -------------------------------------------------
     min_impulse_pct: float = 20.0  # low-to-high advance into the base
@@ -83,6 +86,20 @@ class ScanSettings:
     flag_max_slope_pct: float = 0.3  # flag closes may rise at most this % per bar (flags drift flat/down)
     flag_volume_ratio_max: float = 0.9  # flag avg volume / pole avg volume
     flag_light_poke_keeps_flag: bool = True  # light-volume push above the flag that closes back inside = still Flagging
+
+    # ---- Chart moving averages (display only; the scan rules don't use these) ----
+    chart_ma1_show: bool = True
+    chart_ma1_type: str = "EMA"
+    chart_ma1_period: int = 21
+    chart_ma2_show: bool = True
+    chart_ma2_type: str = "SMA"
+    chart_ma2_period: int = 50
+    chart_ma3_show: bool = True
+    chart_ma3_type: str = "SMA"
+    chart_ma3_period: int = 100
+    chart_ma4_show: bool = True
+    chart_ma4_type: str = "SMA"
+    chart_ma4_period: int = 200
 
     # ---- Other bullish patterns -------------------------------------------------
     pattern_max_dist_pct: float = 10.0  # list a forming pattern within this % of its trigger
@@ -185,6 +202,20 @@ SETTING_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("flag_volume_ratio_max", "Flag volume / pole volume (max)"),
         ("flag_light_poke_keeps_flag", "Light-volume push above the flag keeps it Flagging"),
     ]),
+    ("Chart moving averages", [
+        ("chart_ma1_show", "Line 1 (orange): show"),
+        ("chart_ma1_type", "Line 1: type"),
+        ("chart_ma1_period", "Line 1: length (days)"),
+        ("chart_ma2_show", "Line 2 (purple): show"),
+        ("chart_ma2_type", "Line 2: type"),
+        ("chart_ma2_period", "Line 2: length (days)"),
+        ("chart_ma3_show", "Line 3 (teal): show"),
+        ("chart_ma3_type", "Line 3: type"),
+        ("chart_ma3_period", "Line 3: length (days)"),
+        ("chart_ma4_show", "Line 4 (pink): show"),
+        ("chart_ma4_type", "Line 4: type"),
+        ("chart_ma4_period", "Line 4: length (days)"),
+    ]),
     ("Other bullish patterns", [
         ("pattern_max_dist_pct", "List forming patterns within (% of trigger)"),
         ("pattern_max_risk_pct", "Maximum stop distance (%)"),
@@ -210,3 +241,29 @@ SETTING_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("confluence_top_sectors", "Confluence: leading sectors to include"),
     ]),
 ]
+
+
+# Settings shown as a drop-down: key -> (stored value, label) choices
+SETTING_CHOICES = {f"chart_ma{i}_type": [("SMA", "Simple (SMA)"), ("EMA", "Exponential (EMA)"),
+                                          ("WMA", "Weighted (WMA)"), ("HMA", "Hull (HMA)")] for i in range(1, 5)}
+
+
+def chart_ma_lines(s: "ScanSettings") -> list[tuple[str, int]]:
+    """The chart's visible moving averages as (type, period), in slot order; hidden slots are None."""
+    out = []
+    for i in range(1, 5):
+        show = getattr(s, f"chart_ma{i}_show", False)
+        kind = str(getattr(s, f"chart_ma{i}_type", "SMA")).upper()
+        period = int(getattr(s, f"chart_ma{i}_period", 0) or 0)
+        out.append((kind if kind in ("SMA", "EMA", "WMA", "HMA") else "SMA", period) if show and period >= 2 else None)
+    return out
+
+
+def adr_passes(s: "ScanSettings", adr: float) -> bool:
+    """The header's ADR% filter: off = everything passes; on = ADR% within [adr_min, adr_max] (unknown ADR% hidden)."""
+    if not s.adr_filter_on:
+        return True
+    if adr != adr:  # NaN
+        return False
+    lo, hi = sorted((float(s.adr_min), float(s.adr_max)))
+    return lo <= adr <= hi
