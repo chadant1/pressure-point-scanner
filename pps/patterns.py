@@ -21,7 +21,6 @@ from .config import ScanSettings
 from .indicators import sma
 
 PIVOT_K = 3
-PENNANT_MAX_RANGE_RATIO = 0.7  # a pennant's second-half range must be at most this share of its first half's
 KINDS = {
     "pennant": "Bull Pennant",
     "wedge": "Falling Wedge",
@@ -215,9 +214,10 @@ def _pennant_at(ctx: Ctx, b: int, s: ScanSettings, why: Why, t: str) -> Pattern 
                       f"{su:+.2f}%/bar, lows {sl:+.2f}%/bar (needs falling highs, flat or rising lows)")
             continue
         rw = float((hh[m:].max() - ll[m:].min()) / (hh[:m].max() - ll[:m].min()))  # range now vs. at the start
-        if rw > PENNANT_MAX_RANGE_RATIO:
+        max_rw = s.pennant_max_range_pct / 100
+        if rw > max_rw:
             why.at(4, f"{L}-bar pause narrows only to {rw:.0%} of its starting range; a pennant needs "
-                      f"≤ {PENNANT_MAX_RANGE_RATIO:.0%}")
+                      f"≤ {max_rw:.0%}")
             continue
         qu = float(hh[iB] - mu * (p + 1 + iB))
         ql = float(ll[jB] - ml * (p + 1 + jB))
@@ -228,12 +228,12 @@ def _pennant_at(ctx: Ctx, b: int, s: ScanSettings, why: Why, t: str) -> Pattern 
             why.at(5, f"pennant gave back {retrace:.0f}% of the pole; at most {s.flag_max_retrace_pct:g}%")
             continue
         fvr = float(np.mean(v[p + 1:b + 1])) / (pre * pole_vol)
-        if fvr > s.flag_volume_ratio_max:
-            why.at(6, f"pennant volume {fvr:.2f}x the pole's; at most {s.flag_volume_ratio_max:g}x")
+        if fvr > s.pennant_volume_ratio_max:
+            why.at(6, f"pennant volume {fvr:.2f}x the pole's; at most {s.pennant_volume_ratio_max:g}x")
             continue
         level = mu * (b + 1) + qu
         support = min(ml * b + ql, float(l[b - 2:b + 1].min()))
-        q = 0.4 * _c((1 - rw) / PENNANT_MAX_RANGE_RATIO) + 0.3 * _c(1 - retrace / 60) + 0.3 * _c(1 - fvr)
+        q = 0.4 * _c((1 - rw) / max(1 - max_rw, 0.05)) + 0.3 * _c(1 - retrace / 60) + 0.3 * _c(1 - fvr)
         pat = _finish(ctx, b, s, why, "pennant", t, level=level, support=support, height=h[p] - l[i0], start=i0,
                       quality=q,
                       lines=[(i0, l[i0], p, h[p], "pole"), (p + 1, mu * (p + 1) + qu, b + 1, level, "upper"),

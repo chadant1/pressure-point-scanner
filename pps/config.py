@@ -7,7 +7,7 @@ from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 
 APP_NAME = "Pressure Point Scanner"
-APP_VERSION = "1.8.0"
+APP_VERSION = "1.8.1"
 APP_DIR = Path.home() / ".pressure_point_scanner"
 CACHE_DIR = APP_DIR / "cache"
 SETTINGS_FILE = APP_DIR / "settings.json"
@@ -104,6 +104,8 @@ class ScanSettings:
     # ---- Other bullish patterns -------------------------------------------------
     pattern_max_dist_pct: float = 10.0  # list a forming pattern within this % of its trigger
     pattern_max_risk_pct: float = 15.0  # skip patterns whose stop is further than this
+    pennant_max_range_pct: float = 85.0  # pause's 2nd-half range must be at most this % of its 1st half's
+    pennant_volume_ratio_max: float = 1.0  # pause avg volume / flagpole avg volume (bull flags have their own)
     wedge_min_bars: int = 15
     wedge_max_bars: int = 60
     tri_min_bars: int = 15
@@ -219,6 +221,8 @@ SETTING_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Other bullish patterns", [
         ("pattern_max_dist_pct", "List forming patterns within (% of trigger)"),
         ("pattern_max_risk_pct", "Maximum stop distance (%)"),
+        ("pennant_max_range_pct", "Pennant: max range left vs. start of pause (%)"),
+        ("pennant_volume_ratio_max", "Pennant: pause volume / pole volume (max)"),
         ("wedge_min_bars", "Falling wedge: minimum bars"),
         ("wedge_max_bars", "Falling wedge: maximum bars"),
         ("tri_min_bars", "Ascending triangle: minimum bars"),
