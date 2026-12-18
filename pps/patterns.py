@@ -21,6 +21,7 @@ from .config import ScanSettings
 from .indicators import sma
 
 PIVOT_K = 3
+PENNANT_MAX_RANGE_RATIO = 0.7  # a pennant's second-half range must be at most this share of its first half's
 KINDS = {
     "pennant": "Bull Pennant",
     "wedge": "Falling Wedge",
@@ -197,21 +198,31 @@ def _pennant_at(ctx: Ctx, b: int, s: ScanSettings, why: Why, t: str) -> Pattern 
         if pole_vol < s.flag_pole_volume_mult:
             why.at(2, f"pole +{pole_pct:.0f}% came on {pole_vol:.2f}x volume; needs {s.flag_pole_volume_mult:g}x")
             continue
+        # Compare the first half of the pause with the second half. A least-squares line through every
+        # bar's high/low of a 5-20 bar window mostly measures where in the swing cycle the window ends,
+        # not whether the range is narrowing, and it rejected nearly every real-world pennant.
         x = np.arange(p + 1, b + 1)
-        mu, qu = _line(x, h[p + 1:b + 1])
-        ml, ql = _line(x, l[p + 1:b + 1])
-        qu += float((h[p + 1:b + 1] - (mu * x + qu)).max())  # upper line rides the highs
-        ql += float((l[p + 1:b + 1] - (ml * x + ql)).min())  # lower line under the lows
+        hh, ll = h[p + 1:b + 1], l[p + 1:b + 1]
+        m = L // 2
+        iA, iB = int(np.argmax(hh[:m])), m + int(np.argmax(hh[m:]))  # highest high of each half
+        jA, jB = int(np.argmin(ll[:m])), m + int(np.argmin(ll[m:]))  # lowest low of each half
         mid = float(np.mean(c[p + 1:b + 1]))
+        mu = (hh[iB] - hh[iA]) / max(iB - iA, m)  # slope per bar; spacing floored so adjacent extremes can't spike it
+        ml = (ll[jB] - ll[jA]) / max(jB - jA, m)
         su, sl = mu / mid * 100, ml / mid * 100
-        w0, w1 = (mu - ml) * (p + 1) + qu - ql, (mu - ml) * b + qu - ql
         if not (su < 0 and sl > -0.05):
-            why.at(3, f"after the +{pole_pct:.0f}% pole the {L}-bar pause isn't converging: upper line "
-                      f"{su:+.2f}%/bar, lower line {sl:+.2f}%/bar (needs falling highs, flat or rising lows)")
+            why.at(3, f"after the +{pole_pct:.0f}% pole the {L}-bar pause isn't converging: highs "
+                      f"{su:+.2f}%/bar, lows {sl:+.2f}%/bar (needs falling highs, flat or rising lows)")
             continue
-        if w1 > 0.6 * w0:
-            why.at(4, f"{L}-bar pause narrows only to {w1 / w0:.0%} of its starting width; a pennant needs ≤ 60%")
+        rw = float((hh[m:].max() - ll[m:].min()) / (hh[:m].max() - ll[:m].min()))  # range now vs. at the start
+        if rw > PENNANT_MAX_RANGE_RATIO:
+            why.at(4, f"{L}-bar pause narrows only to {rw:.0%} of its starting range; a pennant needs "
+                      f"≤ {PENNANT_MAX_RANGE_RATIO:.0%}")
             continue
+        qu = float(hh[iB] - mu * (p + 1 + iB))
+        ql = float(ll[jB] - ml * (p + 1 + jB))
+        qu += float((hh - (mu * x + qu)).max())  # upper line rides the highs
+        ql += float((ll - (ml * x + ql)).min())  # lower line under the lows
         retrace = (h[p] - l[p + 1:b + 1].min()) / (h[p] - l[i0]) * 100
         if retrace > s.flag_max_retrace_pct:
             why.at(5, f"pennant gave back {retrace:.0f}% of the pole; at most {s.flag_max_retrace_pct:g}%")
@@ -222,14 +233,14 @@ def _pennant_at(ctx: Ctx, b: int, s: ScanSettings, why: Why, t: str) -> Pattern 
             continue
         level = mu * (b + 1) + qu
         support = min(ml * b + ql, float(l[b - 2:b + 1].min()))
-        q = 0.4 * _c(1 - w1 / w0) / 0.6 + 0.3 * _c(1 - retrace / 60) + 0.3 * _c(1 - fvr)
+        q = 0.4 * _c((1 - rw) / PENNANT_MAX_RANGE_RATIO) + 0.3 * _c(1 - retrace / 60) + 0.3 * _c(1 - fvr)
         pat = _finish(ctx, b, s, why, "pennant", t, level=level, support=support, height=h[p] - l[i0], start=i0,
                       quality=q,
                       lines=[(i0, l[i0], p, h[p], "pole"), (p + 1, mu * (p + 1) + qu, b + 1, level, "upper"),
                              (p + 1, ml * (p + 1) + ql, b + 1, ml * (b + 1) + ql, "lower")],
                       points=[],
                       metrics={"Flagpole": f"+{pole_pct:.0f}% in {p - i0} bars on {pole_vol:.1f}x volume",
-                               "Pennant": f"{L} bars, narrowed to {w1 / w0:.0%} of its width, gave back {retrace:.0f}%",
+                               "Pennant": f"{L} bars, narrowed to {rw:.0%} of its starting range, gave back {retrace:.0f}%",
                                "Pennant volume": f"{fvr:.2f}x the pole's"})
         if pat and (best is None or pat.score > best.score):
             best = pat

@@ -79,3 +79,54 @@ def test_scan_patterns():
         assert all(p.adr_pct > 0 and p.sector for p in lst)
         assert [p.score for p in lst if p.stage == "Breakout"] == sorted(
             [p.score for p in lst if p.stage == "Breakout"], reverse=True)
+
+
+def _noisy_pause(seed, L, shape):
+    """Realistic pole + pause: smooth multi-day swings, wicks, noisy volume. shape: pennant | flag | widening."""
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    n0, pole_bars = 250, 8
+    c = list(40 * np.exp(np.cumsum(rng.normal(0.0004, 0.018, n0))))
+    v = list(rng.normal(1e6, 1.5e5, n0).clip(3e5))
+    for _ in range(3):  # short dip so the flagpole starts at a clear low
+        c.append(c[-1] * 0.985); v.append(1e6)
+    for _ in range(pole_bars):
+        c.append(c[-1] * (1 + 0.04 * rng.uniform(0.6, 1.4))); v.append(rng.normal(2.5e6, 2e5))
+    top = c[-1]
+    half0, mid0 = 0.035 * top, top * 0.955
+    period, phase = rng.uniform(3.5, 6.0), rng.uniform(0, 6.28)
+    hi, lo = [], []
+    for t in range(L):
+        f = t / max(L - 1, 1)
+        half = {"pennant": half0 * (1 - 0.75 * f), "flag": half0 * 0.6, "widening": half0 * (0.4 + 1.2 * f)}[shape]
+        mid = mid0 * (1 - 0.004 * t) if shape == "flag" else mid0
+        close = mid + 0.75 * half * np.cos(2 * np.pi * t / period + phase) + rng.normal(0, 0.004 * mid)
+        c.append(close)
+        hi.append(close + abs(rng.normal(0, 0.006)) * mid)
+        lo.append(close - abs(rng.normal(0, 0.006)) * mid)
+        v.append(rng.normal(1.5e6, 2e5))
+    c, v = np.array(c), np.array(v)
+    o = np.r_[c[0], c[:-1]]
+    h = np.maximum(o, c) * (1 + np.abs(rng.normal(0, 0.004, len(c))))
+    l = np.minimum(o, c) * (1 - np.abs(rng.normal(0, 0.004, len(c))))
+    h[-L:], l[-L:] = hi, lo
+    idx = pd.bdate_range(end="2026-12-17", periods=len(c))
+    return pd.DataFrame({"Open": o, "High": h, "Low": l, "Close": c, "Volume": v}, index=idx)
+
+
+def _pennant_rate(shape, n=100):
+    hits = 0
+    for sd in range(n):
+        L = 6 + sd % 11
+        hits += detect_pattern(_noisy_pause(sd, L, shape), "pennant", S, "X") is not None
+    return hits / n
+
+
+def test_noisy_real_world_pennants_are_found():
+    # regression: a least-squares trendline fit over the pause rejected almost every real pennant
+    assert _pennant_rate("pennant") >= 0.35  # ~47% today; the old code found 0%
+
+
+def test_pennant_ignores_parallel_flags_and_widening_ranges():
+    assert _pennant_rate("flag") <= 0.15
+    assert _pennant_rate("widening") <= 0.05
