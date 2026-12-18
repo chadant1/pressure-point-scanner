@@ -124,7 +124,7 @@ def _pennant_rate(shape, n=100):
 
 def test_noisy_real_world_pennants_are_found():
     # regression: a least-squares trendline fit over the pause rejected almost every real pennant
-    assert _pennant_rate("pennant") >= 0.35  # ~47% today; the old code found 0%
+    assert _pennant_rate("pennant") >= 0.5  # ~66% today; the old code found 0%
 
 
 def test_pennant_ignores_parallel_flags_and_widening_ranges():
