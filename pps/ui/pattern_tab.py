@@ -16,6 +16,7 @@ from . import theme
 from .chart import StockChart
 from .state import AppState
 from .widgets import NumItem, psi_color
+from .market_picker import MarketPicker
 
 SHORT = {"pennant": "Pennant", "wedge": "Wedge", "ascending": "Asc. triangle", "symmetrical": "Sym. triangle",
          "cup": "Cup & handle",
@@ -69,7 +70,7 @@ def other_patterns(state: AppState) -> dict[str, list[str]]:
 
 class PatternTab(QWidget):
     scan_requested = Signal()
-    universe_changed = Signal(int)
+    universe_changed = Signal(list)
 
     def __init__(self, state: AppState, kind: str, universes: list[str], parent=None):
         super().__init__(parent)
@@ -81,11 +82,9 @@ class PatternTab(QWidget):
         root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(8)
         bar = QHBoxLayout()
-        bar.addWidget(QLabel("Universe"))
-        self.universe = QComboBox()
-        self.universe.addItems(universes)
-        self.universe.setMinimumWidth(190)
-        self.universe.currentIndexChanged.connect(self.universe_changed.emit)
+        bar.addWidget(QLabel("Markets"))
+        self.universe = MarketPicker(universes)
+        self.universe.changed.connect(self.universe_changed.emit)
         bar.addWidget(self.universe)
         self.btn = QPushButton("Scan")
         self.btn.setObjectName("primary")
@@ -176,11 +175,8 @@ class PatternTab(QWidget):
         self.progress.setValue(i)
         self.status.setText(msg)
 
-    def set_universe_index(self, i: int):
-        if self.universe.currentIndex() != i:
-            self.universe.blockSignals(True)
-            self.universe.setCurrentIndex(i)
-            self.universe.blockSignals(False)
+    def set_markets(self, names: list):
+        self.universe.set_markets(names, notify=False)
 
     def items(self) -> list[Pattern]:
         return self.state.patterns.get(self.kind, [])

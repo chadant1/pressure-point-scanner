@@ -13,9 +13,10 @@ from .. import data, footprint, scanner
 from ..demo import demo_universe
 from ..pattern import Setup
 from ..scoring import MAX_POINTS, score
-from ..universe import UNIVERSES, load_universe
+from ..universe import MARKET_CHOICES, load_saved_markets, load_universes, save_markets
 from . import theme
 from .chart import StockChart
+from .market_picker import MarketPicker
 from .state import AppState
 from .widgets import ComponentBars, NumItem, PsiGauge, Worker, psi_color
 
@@ -86,10 +87,12 @@ class ScannerTab(QWidget):
 
         # ---- toolbar ------------------------------------------------------
         bar = QHBoxLayout()
-        bar.addWidget(QLabel("Universe"))
-        self.universe = QComboBox()
-        self.universe.addItems(["Demo data (offline)"] if state.demo else UNIVERSES)
-        self.universe.setMinimumWidth(200)
+        bar.addWidget(QLabel("Markets"))
+        if state.demo:
+            self.universe = MarketPicker(["Demo data (offline)"])
+        else:
+            self.universe = MarketPicker(MARKET_CHOICES, load_saved_markets())
+            self.universe.changed.connect(save_markets)  # remembered for next time
         bar.addWidget(self.universe)
         self.btn_scan = QPushButton("Scan for Pressure Points")
         self.btn_scan.setObjectName("primary")
@@ -248,7 +251,8 @@ class ScannerTab(QWidget):
     def scan_job(self):
         """The scan as a background job ``fn(progress, cancelled)``; reused by the Confluence tab."""
         s = self.state.settings
-        name = self.universe.currentText()
+        names = self.universe.markets()
+        name = self.universe.label()
         demo = self.state.demo
         force = self.force.isChecked()
 
@@ -256,8 +260,11 @@ class ScannerTab(QWidget):
             if demo:
                 prices, sectors = demo_universe()
             else:
+                if not names:
+                    raise RuntimeError("Pick at least one market first: open the Markets list and tick the "
+                                       "ones you want to scan.")
                 progress(0, 1, f"Loading {name} constituents…")
-                sectors = load_universe(name)
+                sectors = load_universes(names)
                 if not sectors:
                     raise RuntimeError("The universe is empty. For 'My Watchlist', add tickers in Settings.")
                 prices = data.cached_download(list(sectors), s.history_days, force=force,
@@ -294,7 +301,7 @@ class ScannerTab(QWidget):
         self.state.prices, self.state.sectors, self.state.setups = prices, sectors, setups
         self.state.flags = flags
         self.state.setups_body, self.state.flags_body = setups_body, flags_body
-        self.state.universe_name = self.universe.currentText()
+        self.state.universe_name = self.universe.label()
         n_act = sum(1 for x in setups if x.stage in ("Coiled", "Breakout"))
         self.status.setText(f"{datetime.now():%H:%M} · scanned {len(prices)} symbols · "
                             f"{len(setups)} pressure points ({n_act} actionable) · {len(flags)} bull flags")

@@ -16,6 +16,7 @@ from . import theme
 from .chart import StockChart
 from .state import AppState
 from .widgets import NumItem, psi_color
+from .market_picker import MarketPicker
 
 COLUMNS = ["Ticker", "Stage", "Score", "Pressure Pt", "ADR%", "Price", "Trigger", "Stop", "Risk", "To Trig.",
            "Pole", "Flag", "Retrace", "Flag Vol", "RS", "Sector"]
@@ -75,7 +76,7 @@ class StatCard(QFrame):
 
 class FlagTab(QWidget):
     scan_requested = Signal()
-    universe_changed = Signal(int)
+    universe_changed = Signal(list)
 
     def __init__(self, state: AppState, universes: list[str], parent=None):
         super().__init__(parent)
@@ -87,11 +88,9 @@ class FlagTab(QWidget):
         root.setSpacing(8)
 
         bar = QHBoxLayout()
-        bar.addWidget(QLabel("Universe"))
-        self.universe = QComboBox()
-        self.universe.addItems(universes)
-        self.universe.setMinimumWidth(200)
-        self.universe.currentIndexChanged.connect(self.universe_changed.emit)
+        bar.addWidget(QLabel("Markets"))
+        self.universe = MarketPicker(universes)
+        self.universe.changed.connect(self.universe_changed.emit)
         bar.addWidget(self.universe)
         self.btn_scan = QPushButton("Scan for Bull Flags")
         self.btn_scan.setObjectName("primary")
@@ -216,11 +215,8 @@ class FlagTab(QWidget):
         self.progress.setValue(i)
         self.status.setText(msg)
 
-    def set_universe_index(self, i: int):
-        if self.universe.currentIndex() != i:
-            self.universe.blockSignals(True)
-            self.universe.setCurrentIndex(i)
-            self.universe.blockSignals(False)
+    def set_markets(self, names: list):
+        self.universe.set_markets(names, notify=False)
 
     def render(self):
         """Called after every scan (and Deep Check): refresh the overlap strip and the table."""
