@@ -11,7 +11,7 @@ from pps.demo import PATTERN_DEMOS, demo_universe, random_stock
 from pps.patterns import KINDS, Why, detect_all, detect_pattern
 
 S = ScanSettings()
-WANT = {"PNNT": "pennant", "WEDG": "wedge", "ASCT": "ascending", "CUPH": "cup", "IHSX": "ihs", "DBTM": "double"}
+WANT = {"PNNT": "pennant", "WEDG": "wedge", "ASCT": "ascending", "SYMT": "symmetrical", "CUPH": "cup", "IHSX": "ihs", "DBTM": "double"}
 
 
 @pytest.mark.parametrize("ticker", list(PATTERN_DEMOS))
@@ -130,3 +130,37 @@ def test_noisy_real_world_pennants_are_found():
 def test_pennant_ignores_parallel_flags_and_widening_ranges():
     assert _pennant_rate("flag") <= 0.15
     assert _pennant_rate("widening") <= 0.05
+
+
+def _sym_shape(seed, kind, noise=0.012):
+    """A WING-like run-up then ~30 bars of swings; kind: converging | parallel | widening."""
+    from pps.demo import _zig
+    lead = [(150, 120, 1.0), (60, 97, 1.0), (30, 118, 1.0), (9, 178, 1.8)]
+    swings = {"converging": [(9, 143), (9, 169), (5, 151), (3, 161), (3, 149.5), (3, 157.3)],
+              "parallel": [(9, 143), (9, 175), (5, 143), (3, 173), (3, 142), (3, 171)],
+              "widening": [(9, 158), (9, 169), (5, 146), (3, 177), (3, 136), (3, 176)]}[kind]
+    return _zig(seed, 290, lead, swings, end_vol=0.6, noise=noise)
+
+
+def _sym_rate(kind, n=40):
+    return sum(detect_pattern(_sym_shape(sd, kind), "symmetrical", S, "X") is not None for sd in range(n)) / n
+
+
+def test_symmetrical_triangle_found_on_noisy_wing_like_chart():
+    assert _sym_rate("converging") >= 0.8
+    p = detect_pattern(_sym_shape(0, "converging"), "symmetrical", S, "WING")
+    assert p.stage == "Forming" and 155 < p.level < 165 and p.stop < p.price < p.buy_trigger < p.target
+
+
+def test_symmetrical_triangle_ignores_channels_and_widening_ranges():
+    assert _sym_rate("parallel") == 0
+    assert _sym_rate("widening") == 0
+
+
+def test_symmetrical_triangle_needs_a_prior_advance():
+    from pps.demo import _zig
+    # steady drift down into a squeeze: no advance before the top
+    df = _zig(0, 150, [(250, 120, 1.0)], [(6, 118), (6, 108), (5, 116), (5, 109), (4, 114), (4, 110.5), (3, 113)],
+              noise=0.006)
+    w = Why()
+    assert detect_pattern(df, "symmetrical", S, "X", w) is None

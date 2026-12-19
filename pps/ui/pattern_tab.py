@@ -1,5 +1,5 @@
-"""One tab per bullish pattern type (pennant, falling wedge, ascending triangle, cup & handle,
-inverse head & shoulders, double bottom). The tabs share this class."""
+"""One tab per bullish pattern type (pennant, falling wedge, ascending triangle, symmetrical triangle,
+cup & handle, inverse head & shoulders, double bottom). The tabs share this class."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -17,9 +17,10 @@ from .chart import StockChart
 from .state import AppState
 from .widgets import NumItem, psi_color
 
-SHORT = {"pennant": "Pennant", "wedge": "Wedge", "ascending": "Asc. triangle", "cup": "Cup & handle",
+SHORT = {"pennant": "Pennant", "wedge": "Wedge", "ascending": "Asc. triangle", "symmetrical": "Sym. triangle",
+         "cup": "Cup & handle",
          "ihs": "Inv. H&S", "double": "Double bottom"}
-TAB_TITLES = {"pennant": "Bull Pennants", "wedge": "Bull Wedges", "ascending": "Asc. Triangles",
+TAB_TITLES = {"pennant": "Bull Pennants", "wedge": "Bull Wedges", "ascending": "Asc. Triangles", "symmetrical": "Sym. Triangles",
               "cup": "Cup & Handle", "ihs": "Inv. Head & Shoulders", "double": "Double Bottoms"}
 DESCRIPTIONS = {
     "pennant": "A fast flagpole advance, then a short pause whose highs fall and lows hold or rise, so the range "
@@ -28,6 +29,9 @@ DESCRIPTIONS = {
              "sellers lose momentum. Buy above the upper line; the target is the top of the wedge.",
     "ascending": "A flat ceiling tested at least twice while the swing lows keep rising: buyers step in higher each "
                  "time. Buy above the ceiling; the target is the triangle's height added on.",
+    "symmetrical": "After an advance, the highs fall and the lows rise so the range squeezes toward a point, each line "
+                   "touched at least twice, with price in the upper part. Buy above the upper line; the target is the "
+                   "triangle's height added on.",
     "cup": "A rounded, U-shaped base between two similar highs after an advance, then a short, shallow handle on "
            "lighter volume. Buy above the handle; the target is the cup's depth added on.",
     "ihs": "Three lows after a decline, the middle one (the head) deepest, with a neckline across the rallies "

@@ -72,9 +72,10 @@ points are flagging, and <b>Overlap vs chance</b>, which divides the share of pr
 share of all scanned stocks that are flagging. 1.0x means no relationship; well above 1 means the patterns tend to show up
 together. With only a handful of either pattern, treat it as a hint rather than a result.</p>
 <h3>More bullish patterns</h3>
-<p>Six more tabs, each found by the same scan: <b>Bull Pennants</b> (a flagpole, then a short pause that narrows to a
+<p>Seven more tabs, each found by the same scan: <b>Bull Pennants</b> (a flagpole, then a short pause that narrows to a
 point), <b>Bull Wedges</b> (falling wedges: two falling, converging lines with the upper one steeper), <b>Ascending
-Triangles</b> (a flat ceiling tested twice or more with rising lows), <b>Cup &amp; Handle</b> (a rounded base between two
+Triangles</b> (a flat ceiling tested twice or more with rising lows), <b>Sym. Triangles</b> (after an advance,
+falling highs and rising lows squeezing toward a point), <b>Cup &amp; Handle</b> (a rounded base between two
 similar highs after an advance, then a short, shallow handle), <b>Inverse Head &amp; Shoulders</b> (three lows after a
 decline, the middle one deepest, under a neckline) and <b>Double Bottoms</b> (two similar lows after a decline with a
 12%+ rally between them). Each lists stocks still <b>Forming</b> within 10% of the trigger, or that closed above it in the
@@ -109,7 +110,7 @@ for a minute or two; later scans use the cache. Many of them trade under $10 or 
 (Settings → minimum price $10, $20M a day) roughly a third get scanned. Lower those to include more small caps.</p>
 <h3>ADR% filter</h3>
 <p>Tick <b>ADR%</b> at the top right and set a range (say 3% to 10%) to show only stocks that typically move that much in a
-day. It filters every results table at once: Pressure Points, Bull Flags, the six pattern tabs, Candle Bodies and
+day. It filters every results table at once: Pressure Points, Bull Flags, the seven pattern tabs, Candle Bodies and
 Confluence, and CSV exports follow it. It only hides rows; the scan itself doesn't change. Stocks whose ADR% is unknown are
 hidden while the filter is on. Your range is remembered.</p>
 <h3>Chart moving averages</h3>

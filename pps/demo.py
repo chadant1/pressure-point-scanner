@@ -92,6 +92,12 @@ def ascending_triangle(seed=0):
                 [(8, 50), (5, 45), (5, 49.9), (4, 46.8), (4, 49.95), (3, 48), (3, 49.4)])
 
 
+def symmetrical_triangle(seed=0):
+    # a sharp advance, then a six-week squeeze: highs 100 -> 88, lows 80 -> 85.5
+    return _zig(seed, 60, [(140, 72, 1.0), (8, 100, 1.6)],
+                [(6, 80), (6, 95), (5, 82.5), (5, 92), (4, 84.5), (4, 89.5), (3, 85.5), (2, 87.5)])
+
+
 def cup_handle(seed=0):
     return _zig(seed, 55, [(110, 70, 1.0), (40, 100, 1.1)],
                 [(10, 88), (10, 79), (10, 76), (8, 75.5), (10, 82), (10, 92), (8, 99.5), (4, 94), (3, 96), (2, 95.5)],
@@ -107,8 +113,8 @@ def double_bottom(seed=0):
     return _zig(seed, 95, [(120, 92, 1.0), (30, 70, 1.1)], [(10, 80), (10, 70.6), (8, 76.5)], end_vol=0.9)
 
 
-PATTERN_DEMOS = {"PNNT": bull_pennant, "WEDG": falling_wedge, "ASCT": ascending_triangle, "CUPH": cup_handle,
-                 "IHSX": inverse_hs, "DBTM": double_bottom}
+PATTERN_DEMOS = {"PNNT": bull_pennant, "WEDG": falling_wedge, "ASCT": ascending_triangle,
+                 "SYMT": symmetrical_triangle, "CUPH": cup_handle, "IHSX": inverse_hs, "DBTM": double_bottom}
 
 
 def random_stock(seed=0, drift=0.0004, vol=0.02, n=300, start=40.0):
