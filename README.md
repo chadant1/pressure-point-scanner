@@ -38,7 +38,7 @@ On Windows, `run_windows.bat` does the same thing in a private Python environmen
 ## The tabs
 
 ### Pressure Points
-Pick a universe and click **Scan for Pressure Points**. The universes are S&P 500, S&P 400 MidCap, S&P 600 SmallCap, Nasdaq-100, **Russell 2000**, S&P 1500, or your own watchlist. The Russell 2000 is about 1,950 stocks, so its first scan downloads for a minute or two; with the default price ($10) and liquidity ($20M a day) filters, roughly a third of them get scanned. Downloaded prices are cached for 30 minutes; tick **Force refresh** to ignore the cache.
+Open the **Markets** list, tick any combination of S&P 500, S&P 400 MidCap, S&P 600 SmallCap, Nasdaq-100, **Russell 2000** and your own watchlist, and click **Scan for Pressure Points**. A stock that is in more than one market is scanned once. The list has one-click presets (S&P 1500, S&P 500 + Nasdaq-100), **Select all** and **Clear**, and your choice is remembered next time; every tab shows the same selection. The Russell 2000 is about 1,950 stocks, so its first scan downloads for a minute or two; with the default price ($10) and liquidity ($20M a day) filters, roughly a third of them get scanned. Downloaded prices are cached for 30 minutes; tick **Force refresh** to ignore the cache.
 
 | Column | Meaning |
 |---|---|
@@ -66,7 +66,7 @@ Click a row to see:
 **Export CSV** saves the current filtered list.
 
 ### Bull Flags
-The same scan (either tab's Scan button) looks for bull flags in the chosen universe:
+The same scan (either tab's Scan button) looks for bull flags in the chosen markets:
 
 * **Flagpole**: a fast advance, by default at least 15% in 3–20 bars, on at least average volume.
 * **Flag**: 3–20 bars that drift sideways or down, give back no more than 50% of the pole, and trade on lighter volume than the pole (≤ 0.9×).

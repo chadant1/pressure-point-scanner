@@ -27,7 +27,7 @@ GUIDE = f"""
 </style>
 <h2>How the scanner finds a pressure point</h2>
 <p>A pressure point is the price zone where pent-up supply has been absorbed by persistent institutional demand.
-The scanner tests every stock in the chosen universe against five rules:</p>
+The scanner tests every stock in the chosen markets against five rules:</p>
 <table>
 <tr><td><b>1. Impulse</b></td><td>A sharp advance into the base (default ≥ 20% within 60 bars) on above-average volume.</td></tr>
 <tr><td><b>2. Ceiling</b></td><td>The base begins at the first bar that reached the horizontal supply zone; the zone must be tested at least twice.</td></tr>
@@ -103,8 +103,13 @@ sector leadership 30 · the stock's RS 15 · sector momentum 15 (sector rotating
 Trade levels come from the actionable pattern, the pressure point first.</p>
 <p class='m'>Stocks are matched to sectors by their GICS sector, so industry-group ETFs (semis, biotech…) are not used
 here. Watchlist tickers need a sector after the comma (e.g. <code>NVDA, Information Technology</code>).</p>
+<h3>Choosing markets</h3>
+<p>The <b>Markets</b> box at the top of every scan tab is a list you can tick: pick one market or any combination, for
+example S&amp;P 500 plus Russell 2000. A stock that is in several is scanned once. <b>Select all</b>, <b>Clear</b> and two
+presets (S&amp;P 1500, S&amp;P 500 + Nasdaq-100) are at the bottom of the list, and the selection is remembered. More markets
+means more stocks to download, so a big combination takes longer the first time.</p>
 <h3>Russell 2000</h3>
-<p>Pick <b>Russell 2000</b> in any Universe box. The list comes from the holdings file of iShares' Russell 2000 ETF (IWM),
+<p>Tick <b>Russell 2000</b> in any Markets list. The list comes from the holdings file of iShares' Russell 2000 ETF (IWM),
 refreshed weekly, since Wikipedia doesn't publish the full membership. It's about 1,950 stocks, so the first scan downloads
 for a minute or two; later scans use the cache. Many of them trade under $10 or thinly, so with the default filters
 (Settings → minimum price $10, $20M a day) roughly a third get scanned. Lower those to include more small caps.</p>
@@ -201,7 +206,7 @@ class MainWindow(QMainWindow):
 
         self.tabs = QTabWidget()
         self.scanner = ScannerTab(state)
-        unis = [self.scanner.universe.itemText(i) for i in range(self.scanner.universe.count())]
+        unis = self.scanner.universe.items()
         self.flags = FlagTab(state, unis)
         self.confluence = ConfluenceTab(state, unis)
         self.bodies = BodiesTab(state, unis)
@@ -228,30 +233,32 @@ class MainWindow(QMainWindow):
         self.scanner.setups_changed.connect(self.flags.render)
         self.scanner.busy_changed.connect(self.flags.set_busy)
         self.scanner.progress_changed.connect(self.flags.on_progress)
-        self.scanner.universe.currentIndexChanged.connect(self.flags.set_universe_index)
-        self.flags.universe_changed.connect(self.scanner.universe.setCurrentIndex)
+        self.scanner.universe.changed.connect(self.flags.set_markets)
+        self.flags.universe_changed.connect(self.scanner.universe.set_markets)
         self.flags.scan_requested.connect(self.scanner.start_scan)
         # confluence: re-rank whenever the scan or the sector table changes
         self.scanner.setups_changed.connect(self.confluence.render)
         self.sectors.table_changed.connect(self.confluence.render)
         self.scanner.busy_changed.connect(self.confluence.set_busy)
         self.scanner.progress_changed.connect(self.confluence.on_progress)
-        self.scanner.universe.currentIndexChanged.connect(self.confluence.set_universe_index)
-        self.confluence.universe_changed.connect(self.scanner.universe.setCurrentIndex)
+        self.scanner.universe.changed.connect(self.confluence.set_markets)
+        self.confluence.universe_changed.connect(self.scanner.universe.set_markets)
         self.confluence.build_requested.connect(self.build_confluence)
         self.scanner.setups_changed.connect(self.bodies.render)
         self.scanner.busy_changed.connect(self.bodies.set_busy)
         self.scanner.progress_changed.connect(self.bodies.on_progress)
-        self.scanner.universe.currentIndexChanged.connect(self.bodies.set_universe_index)
-        self.bodies.universe_changed.connect(self.scanner.universe.setCurrentIndex)
+        self.scanner.universe.changed.connect(self.bodies.set_markets)
+        self.bodies.universe_changed.connect(self.scanner.universe.set_markets)
         self.bodies.scan_requested.connect(self.scanner.start_scan)
         for tab in self.pattern_tabs.values():
             self.scanner.setups_changed.connect(tab.render)
             self.scanner.busy_changed.connect(tab.set_busy)
             self.scanner.progress_changed.connect(tab.on_progress)
-            self.scanner.universe.currentIndexChanged.connect(tab.set_universe_index)
-            tab.universe_changed.connect(self.scanner.universe.setCurrentIndex)
+            self.scanner.universe.changed.connect(tab.set_markets)
+            tab.universe_changed.connect(self.scanner.universe.set_markets)
             tab.scan_requested.connect(self.scanner.start_scan)
+        for t in (self.flags, self.confluence, self.bodies, *self.pattern_tabs.values()):
+            t.set_markets(self.scanner.universe.markets())  # start every tab on the remembered selection
         v.addWidget(self.tabs, 1)
         self.setCentralWidget(central)
         self.statusBar().setStyleSheet(f"color:{theme.MUTED}")

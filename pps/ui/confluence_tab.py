@@ -18,6 +18,7 @@ from .chart import StockChart
 from .flag_tab import StatCard
 from .state import AppState
 from .widgets import ComponentBars, NumItem, PsiGauge, psi_color
+from .market_picker import MarketPicker
 
 COLUMNS = ["Ticker", "Conf.", "Patterns", "Sector", "Sect. Score", "Pressure Pt", "Bull Flag", "ADR%", "RS",
            "Price", "Trigger", "Stop", "Risk", "Sector Name"]
@@ -44,7 +45,7 @@ def _ok(flag: bool) -> str:
 
 class ConfluenceTab(QWidget):
     build_requested = Signal()
-    universe_changed = Signal(int)
+    universe_changed = Signal(list)
 
     def __init__(self, state: AppState, universes: list[str], parent=None):
         super().__init__(parent)
@@ -57,11 +58,9 @@ class ConfluenceTab(QWidget):
         root.setSpacing(8)
 
         bar = QHBoxLayout()
-        bar.addWidget(QLabel("Universe"))
-        self.universe = QComboBox()
-        self.universe.addItems(universes)
-        self.universe.setMinimumWidth(190)
-        self.universe.currentIndexChanged.connect(self.universe_changed.emit)
+        bar.addWidget(QLabel("Markets"))
+        self.universe = MarketPicker(universes)
+        self.universe.changed.connect(self.universe_changed.emit)
         bar.addWidget(self.universe)
         self.btn = QPushButton("Find Confluence")
         self.btn.setObjectName("primary")
@@ -191,11 +190,8 @@ class ConfluenceTab(QWidget):
         self.progress.setValue(i)
         self.status.setText(msg)
 
-    def set_universe_index(self, i: int):
-        if self.universe.currentIndex() != i:
-            self.universe.blockSignals(True)
-            self.universe.setCurrentIndex(i)
-            self.universe.blockSignals(False)
+    def set_markets(self, names: list):
+        self.universe.set_markets(names, notify=False)
 
     def _top_changed(self, v: int):
         self.state.settings.confluence_top_sectors = int(v)

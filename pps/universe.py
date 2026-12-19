@@ -9,7 +9,7 @@ import time
 import pandas as pd
 import requests
 
-from .config import CACHE_DIR, WATCHLIST_FILE
+from .config import CACHE_DIR, MARKETS_FILE, WATCHLIST_FILE
 
 UA = {"User-Agent": "Mozilla/5.0 (PressurePointScanner; desktop app)"}
 
@@ -29,6 +29,9 @@ COMPOSITES = {
     "S&P 500 + Nasdaq-100": ["S&P 500", "Nasdaq-100"],
 }
 UNIVERSES = list(SOURCES) + list(ISHARES) + list(COMPOSITES) + ["My Watchlist"]
+# What the market picker offers: each market on its own, tick any combination. COMPOSITES are its one-click presets.
+MARKET_CHOICES = list(SOURCES) + list(ISHARES) + ["My Watchlist"]
+DEFAULT_MARKETS = ["S&P 500"]
 
 # Used only if Wikipedia cannot be reached.
 FALLBACK = {
@@ -150,3 +153,41 @@ def load_universe(name: str) -> dict[str, str]:
                 out.setdefault(t, s)
         return out
     return load_index(name)
+
+
+def load_universes(names: list[str]) -> dict[str, str]:
+    """{ticker: GICS sector} for every ticked market together. A stock in several is listed once; the first
+    market that gives it a sector wins."""
+    out: dict[str, str] = {}
+    for name in names:
+        for t, sec in load_universe(name).items():
+            if not out.get(t):
+                out[t] = sec
+    return out
+
+
+def universe_label(names: list[str]) -> str:
+    """Short name for a selection, for status lines: 'S&P 500', 'S&P 500 + Russell 2000', '4 markets'."""
+    if not names:
+        return ""
+    return " + ".join(names) if len(names) <= 2 else f"{len(names)} markets"
+
+
+def load_saved_markets() -> list[str]:
+    """The markets ticked last time (only ones that still exist); the default if there is no saved choice."""
+    try:
+        names = json.loads(MARKETS_FILE.read_text())
+        keep = [n for n in MARKET_CHOICES if n in names]
+        if keep:
+            return keep
+    except Exception:
+        pass
+    return list(DEFAULT_MARKETS)
+
+
+def save_markets(names: list[str]) -> None:
+    try:
+        MARKETS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        MARKETS_FILE.write_text(json.dumps(list(names)))
+    except OSError:
+        pass  # remembering the choice is a convenience; never block a scan on it

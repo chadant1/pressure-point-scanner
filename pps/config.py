@@ -7,11 +7,12 @@ from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 
 APP_NAME = "Pressure Point Scanner"
-APP_VERSION = "1.9.0"
+APP_VERSION = "1.10.0"
 APP_DIR = Path.home() / ".pressure_point_scanner"
 CACHE_DIR = APP_DIR / "cache"
 SETTINGS_FILE = APP_DIR / "settings.json"
 WATCHLIST_FILE = APP_DIR / "watchlist.txt"
+MARKETS_FILE = APP_DIR / "markets.json"  # the markets ticked in the last session
 LOG_FILE = APP_DIR / "app.log"
 
 
