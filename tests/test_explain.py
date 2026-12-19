@@ -2,6 +2,7 @@
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
+from pps.patterns import KINDS
 from pps.config import ScanSettings
 from pps.demo import demo_etfs, demo_universe
 from pps.explain import explain
@@ -23,7 +24,7 @@ def test_explain_flag_and_universes():
     assert "S&P 600 SmallCap" in uni.verdict and uni.good
     assert any(r.startswith("Last scan") and ok is False for ok, r, _ in uni.steps)
     assert rep.flag is not None and rep.sections[3].good
-    assert len(rep.sections[4].steps) == 6
+    assert len(rep.sections[4].steps) == len(KINDS)
     assert rep.sections[5].good  # the synthetic flag also shows up on bodies
     assert rep.sections[6].good and "Confluence" in rep.sections[6].verdict
 

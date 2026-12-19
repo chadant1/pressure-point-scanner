@@ -102,18 +102,19 @@ Each stock gets a **confluence score** (0–100):
 Click a row for the chart (switch between the pressure-point and bull-flag view when it is both), the score breakdown, a checklist, and trade levels taken from the actionable pattern (pressure point first). **Show** filters to actionable setups or to stocks in both patterns. Industry-group ETFs aren't used here, because stocks are matched by GICS sector; watchlist tickers need a sector after the comma (`NVDA, Information Technology`).
 
 ### More bullish patterns
-Six more tabs sit next to Bull Flags, all filled by the same scan:
+Seven more tabs sit next to Bull Flags, all filled by the same scan:
 
 | Tab | Pattern | Buy trigger | Target |
 |---|---|---|---|
 | Bull Pennants | A flagpole, then a short pause whose highs fall and lows hold or rise, narrowing to a point | above the upper line | pole height added on |
 | Bull Wedges | A falling wedge: two falling, converging lines, the upper one steeper, each touched 2+ times | above the upper line | the wedge's top |
 | Asc. Triangles | A flat ceiling tested 2+ times with rising swing lows | above the ceiling | triangle height added on |
+| Sym. Triangles | After a 10%+ advance, falling highs and rising lows squeezing toward a point, each line touched 2+ times, width down to 65% or less, price in the upper part. No flagpole needed; up to 60 bars | above the upper line | triangle height added on |
 | Cup & Handle | A rounded cup (12–40% deep) between similar rims after a 20%+ advance, then a 2–15% handle | above the handle | cup depth added on |
 | Inv. Head & Shoulders | Three lows after a 15%+ decline, the middle one 5%+ deeper, under a neckline | above the neckline | head-to-neckline height added on |
 | Double Bottoms | Two lows within 4% after a 15%+ decline, with a 12%+ rally between | above the middle peak | pattern height added on |
 
-Each tab lists stocks still **Forming** within 10% of the trigger, or that closed above it in the last 3 sessions and are holding (**Breakout**), with trigger, stop (under the pattern's last support), target, a 0–100 score, ADR% and an **Also** column showing other patterns the same stock is in. Click a row for the chart with the pattern's lines and key points drawn on. The Explain window lists all six with the reason each one wasn't found. Thresholds are under **Settings → Other bullish patterns**.
+Each tab lists stocks still **Forming** within 10% of the trigger, or that closed above it in the last 3 sessions and are holding (**Breakout**), with trigger, stop (under the pattern's last support), target, a 0–100 score, ADR% and an **Also** column showing other patterns the same stock is in. Click a row for the chart with the pattern's lines and key points drawn on. The Explain window lists all seven with the reason each one wasn't found. Thresholds are under **Settings → Other bullish patterns**.
 
 These shapes are partly in the eye of the beholder. The rules aim for clear cases; on random price data they still match about 2–5% of the time, so treat a hit as a candidate to look at, not a signal on its own. They're not in the backtest yet.
 
@@ -127,7 +128,7 @@ Every scan also runs the pressure-point and bull-flag rules a second time on **c
 The tab lists every pattern as found on **Both**, **Bodies only** or **Wicks only**, with the body and wick triggers, stops and risk side by side. Click a row for the chart (levels from bodies or wicks, and an option to draw the candles without wicks) and, for a pattern missing on one side, the rule that stopped it there. Cards across the top compare the counts, how many wick breakouts a body confirms, how often the body stop is tighter, and how much of a typical candle is body. ADR% still uses the full candle. The Explain window has a candle-bodies section too.
 
 ### ADR% filter
-Tick **ADR%** in the header and set a range (for example 3% to 10%) to show only stocks that typically move that much in a day. It filters every results table at once (Pressure Points, Bull Flags, the six pattern tabs, Candle Bodies, Confluence) and CSV exports follow it. It only hides rows; the scan doesn't change. Stocks with unknown ADR% are hidden while it's on. The range is remembered.
+Tick **ADR%** in the header and set a range (for example 3% to 10%) to show only stocks that typically move that much in a day. It filters every results table at once (Pressure Points, Bull Flags, the seven pattern tabs, Candle Bodies, Confluence) and CSV exports follow it. It only hides rows; the scan doesn't change. Stocks with unknown ADR% are hidden while it's on. The range is remembered.
 
 ### Chart moving averages
 Charts show four moving averages, named in a legend beside the ticker: by default the 21-day exponential (orange), 50-day simple (purple), 100-day simple (teal) and 200-day simple (pink). Under **Settings → Chart moving averages** each line can be hidden or changed to Simple, Exponential, Weighted or Hull with any length; open charts redraw when you save. A line starts only once there's enough history. These lines are display only: the scan rules keep using the **Trend EMA period** setting and the 50- and 200-day simple averages.

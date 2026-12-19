@@ -1,5 +1,5 @@
-"""Other bullish chart patterns: pennant, falling wedge, ascending triangle, cup & handle,
-inverse head & shoulders and double bottom.
+"""Other bullish chart patterns: pennant, falling wedge, ascending triangle, symmetrical triangle,
+cup & handle, inverse head & shoulders and double bottom.
 
 Each detector looks at daily bars as of the last bar and reports a pattern that is still
 **Forming** (price inside the pattern, within ``pattern_max_dist_pct`` of the breakout level) or
@@ -25,6 +25,7 @@ KINDS = {
     "pennant": "Bull Pennant",
     "wedge": "Falling Wedge",
     "ascending": "Ascending Triangle",
+    "symmetrical": "Symmetrical Triangle",
     "cup": "Cup & Handle",
     "ihs": "Inverse Head & Shoulders",
     "double": "Double Bottom",
@@ -377,6 +378,106 @@ def _ascending_at(ctx: Ctx, b: int, s: ScanSettings, why: Why, t: str) -> Patter
 
 
 # ---------------------------------------------------------------------------------------------
+# Symmetrical triangle: falling highs and rising lows squeezing toward an apex, after an advance.
+# Unlike the pennant there is no flagpole rule and no length cap beyond ``sym_max_bars``; the pattern
+# starts at a swing high that is the top of the window, so the window lines up with the real pattern.
+def _symmetrical_at(ctx: Ctx, b: int, s: ScanSettings, why: Why, t: str) -> Pattern | None:
+    h, l, c, v = ctx.h, ctx.l, ctx.c, ctx.v
+    best = None
+    first = max(60, b - s.sym_max_bars + 1)
+    starts = [int(i) for i in ctx.piv_hi(first, b) if i <= b - s.sym_min_bars + 1]
+    if not starts:
+        why.at(0, f"no swing high {s.sym_min_bars}-{s.sym_max_bars} bars ago to start a triangle from")
+    for a in starts:
+        W = b - a + 1
+        if h[a:b + 1].max() > h[a] * 1.01:
+            why.at(1, f"price traded above the {ctx.date(a)} high {h[a]:.2f} since, so it isn't the triangle's top")
+            continue
+        phs, pls = ctx.piv_hi(a, b), ctx.piv_lo(a, b)
+        if len(phs) < 2 or len(pls) < 2:
+            why.at(1, f"triangle from {ctx.date(a)}: needs 2+ swing highs and 2+ swing lows to draw two lines; "
+                      f"found {len(phs)} and {len(pls)}")
+            continue
+
+        def fit(ph, pl):
+            m1, q1 = _line(ph, h[ph])
+            m2, q2 = _line(pl, l[pl])
+            return (m1, q1 + float((h[ph] - (m1 * ph + q1)).max()),  # upper line rides the swing highs
+                    m2, q2 + float((l[pl] - (m2 * pl + q2)).min()))  # lower line sits under the swing lows
+
+        mu, qu, ml, ql = fit(phs, pls)
+        # A swing needs PIVOT_K bars after it to be confirmed, so the newest high or low can still be missing.
+        # If one would poke through the line fitted so far, count it as a touch instead of rejecting the shape.
+        if b - int(pls[-1]) > PIVOT_K:
+            j = int(pls[-1]) + 1 + int(np.argmin(l[int(pls[-1]) + 1:b + 1]))
+            if j - int(pls[-1]) >= PIVOT_K and j < b and l[j] < ml * j + ql:
+                pls = np.append(pls, j)
+        if b - int(phs[-1]) > PIVOT_K:
+            j = int(phs[-1]) + 1 + int(np.argmax(h[int(phs[-1]) + 1:b + 1]))
+            if j - int(phs[-1]) >= PIVOT_K and j < b and h[j] > mu * j + qu:
+                phs = np.append(phs, j)
+        mu, qu, ml, ql = fit(phs, pls)
+        mid = float(np.mean(c[a:b + 1]))
+        su, sl = mu / mid * 100, ml / mid * 100
+        if not (su < -0.05 and sl > 0.05):
+            why.at(2, f"triangle from {ctx.date(a)}: upper line {su:+.2f}%/bar, lower line {sl:+.2f}%/bar; "
+                      f"needs falling highs (below -0.05) and rising lows (above +0.05)")
+            continue
+        up = lambda i: mu * i + qu  # noqa: E731
+        lo = lambda i: ml * i + ql  # noqa: E731
+        w0, w1 = up(a) - lo(a), up(b + 1) - lo(b + 1)
+        max_w = s.sym_max_width_pct / 100
+        if w0 <= 0 or w1 <= 0:
+            why.at(3, f"triangle from {ctx.date(a)}: the two lines cross before tomorrow")
+            continue
+        if w1 > max_w * w0:
+            why.at(3, f"triangle from {ctx.date(a)} narrows only to {w1 / w0:.0%} of its starting width; needs ≤ {max_w:.0%}")
+            continue
+        tu = int(np.sum(np.abs(h[phs] - up(phs)) / up(phs) <= 0.025))
+        tl = int(np.sum(np.abs(l[pls] - lo(pls)) / lo(pls) <= 0.025))
+        if tu < 2 or tl < 2 or tu + tl < 4:
+            why.at(4, f"{W}-bar triangle from {ctx.date(a)}: upper line touched {tu}x, lower {tl}x (within 2.5%); "
+                      f"needs 2+ each and 4+ in all")
+            continue
+        xs = np.arange(a, b + 1)
+        if (c[a:b + 1] > up(xs) * 1.01).any() or (h[a:b + 1] > up(xs) * 1.025).any():
+            why.at(5, f"{W}-bar triangle from {ctx.date(a)}: price pushed through the upper line inside the pattern")
+            continue
+        if (l[a:b + 1] < lo(xs) * 0.975).any():
+            why.at(5, f"{W}-bar triangle from {ctx.date(a)}: price broke below the lower line inside the pattern")
+            continue
+        prior = (h[a] / l[max(0, a - 40):a + 1].min() - 1) * 100
+        if prior < s.sym_min_prior_pct:
+            why.at(6, f"triangle from {ctx.date(a)}: only +{prior:.0f}% advance in the 40 bars before its top; "
+                      f"needs {s.sym_min_prior_pct:g}%")
+            continue
+        pos = (c[b] - lo(b)) / max(up(b) - lo(b), 1e-9)
+        if pos < 0.4:
+            why.at(7, f"triangle from {ctx.date(a)}: price sits {pos:.0%} of the way up the triangle; "
+                      f"needs the upper 60% (a bullish lean)")
+            continue
+        level = up(b + 1)
+        last_low = int(pls[-1])
+        support = min(float(l[last_low]), float(l[b - 4:b + 1].min()))
+        third = max(W // 3, 1)
+        vfade = float(np.mean(v[b - third + 1:b + 1])) / (float(np.mean(v[a:a + third])) or 1.0)
+        q = (0.3 * _c((tu + tl - 3) / 4) + 0.3 * _c((1 - w1 / w0) / 0.6) + 0.2 * _c(1.2 - vfade)
+             + 0.2 * _c(prior / 30))
+        pat = _finish(ctx, b, s, why, "symmetrical", t, level=level, support=support,
+                      height=float(h[a:b + 1].max() - l[a:b + 1].min()), start=a, quality=q,
+                      lines=[(a, up(a), b + 1, level, "upper"), (a, lo(a), b + 1, lo(b + 1), "lower")],
+                      points=[(a, h[a], "top"), (last_low, l[last_low], "last low")],
+                      metrics={"Triangle": f"{W} bars from {ctx.date(a)}, narrowed to {w1 / w0:.0%} of its starting width",
+                               "Lines": f"upper {su:+.2f}%/bar ({tu} touches), lower {sl:+.2f}%/bar ({tl} touches)",
+                               "Advance before": f"+{prior:.0f}% into the top",
+                               "Volume": f"last third {vfade:.2f}x the first third"},
+                      notes=[] if vfade <= 1 else ["Volume didn't fade through the triangle"])
+        if pat and (best is None or pat.score > best.score):
+            best = pat
+    return best
+
+
+# ---------------------------------------------------------------------------------------------
 # Cup & handle: rounded cup between two similar rims, then a short, shallow handle
 def _cup_at(ctx: Ctx, b: int, s: ScanSettings, why: Why, t: str) -> Pattern | None:
     h, l, v = ctx.h, ctx.l, ctx.v
@@ -565,7 +666,8 @@ def _double_at(ctx: Ctx, b: int, s: ScanSettings, why: Why, t: str) -> Pattern |
     return best
 
 
-DETECTORS = {"pennant": _pennant_at, "wedge": _wedge_at, "ascending": _ascending_at, "cup": _cup_at,
+DETECTORS = {"pennant": _pennant_at, "wedge": _wedge_at, "ascending": _ascending_at,
+             "symmetrical": _symmetrical_at, "cup": _cup_at,
              "ihs": _ihs_at, "double": _double_at}
 
 

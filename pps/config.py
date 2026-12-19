@@ -7,7 +7,7 @@ from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 
 APP_NAME = "Pressure Point Scanner"
-APP_VERSION = "1.8.1"
+APP_VERSION = "1.9.0"
 APP_DIR = Path.home() / ".pressure_point_scanner"
 CACHE_DIR = APP_DIR / "cache"
 SETTINGS_FILE = APP_DIR / "settings.json"
@@ -111,6 +111,10 @@ class ScanSettings:
     tri_min_bars: int = 15
     tri_max_bars: int = 60
     tri_flat_tol_pct: float = 1.5  # ascending-triangle tops within this % count as one level
+    sym_min_bars: int = 15
+    sym_max_bars: int = 60
+    sym_max_width_pct: float = 65.0  # triangle width at the apex end must be at most this % of its starting width
+    sym_min_prior_pct: float = 10.0  # advance required in the 40 bars before the triangle's top
     cup_min_bars: int = 30
     cup_max_bars: int = 150
     cup_min_depth_pct: float = 12.0
@@ -228,6 +232,10 @@ SETTING_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("tri_min_bars", "Ascending triangle: minimum bars"),
         ("tri_max_bars", "Ascending triangle: maximum bars"),
         ("tri_flat_tol_pct", "Ascending triangle: flat-top tolerance (%)"),
+        ("sym_min_bars", "Symmetrical triangle: minimum bars"),
+        ("sym_max_bars", "Symmetrical triangle: maximum bars"),
+        ("sym_max_width_pct", "Symmetrical triangle: max width left vs. start (%)"),
+        ("sym_min_prior_pct", "Symmetrical triangle: prior advance (%)"),
         ("cup_min_bars", "Cup: minimum bars"),
         ("cup_max_bars", "Cup: maximum bars"),
         ("cup_min_depth_pct", "Cup: minimum depth (%)"),
